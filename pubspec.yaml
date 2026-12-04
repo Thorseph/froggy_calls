@@ -1,0 +1,32 @@
+name: froggy_calls
+description: Offline-first Windows desktop application for amphibian bioacoustics analysis and species cataloging.
+publish_to: 'none'
+version: 0.2.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  drift: ^2.22.1
+  sqlite3: ^2.4.7
+  sqlite3_flutter_libs: ^0.5.28
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  uuid: ^4.5.1
+  archive: ^4.7.1
+  csv: ^8.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  drift_dev: ^2.22.1
+  build_runner: ^2.4.13
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/templates/species_template.csv

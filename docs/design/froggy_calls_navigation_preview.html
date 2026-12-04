@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Froggy Calls — Navigation Diagram Preview (Doc 4, Section 4.2 — v1.3)</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    .canvas-grid {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.15px, transparent 1.15px);
+      background-size: 22px 22px;
+    }
+
+    .diagram-node {
+      cursor: pointer;
+      transition: opacity 0.25s ease, filter 0.2s ease;
+    }
+    .diagram-node .node-box {
+      transition: stroke-width 0.18s ease, filter 0.18s ease;
+    }
+    .diagram-node:hover .node-box {
+      filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.14));
+    }
+    .diagram-node.is-selected .node-box {
+      filter: drop-shadow(0 0 0 3px rgba(16, 185, 129, 0.25)) drop-shadow(0 8px 18px rgba(15, 23, 42, 0.18));
+    }
+
+    .mvp-only-mode .future-element {
+      opacity: 0.14 !important;
+      filter: grayscale(65%);
+      transition: opacity 0.3s ease, filter 0.3s ease;
+    }
+    .future-element {
+      transition: opacity 0.3s ease, filter 0.3s ease;
+    }
+
+    .diagram-edge {
+      transition: opacity 0.25s ease, stroke-width 0.2s ease;
+    }
+    .has-selection .diagram-edge:not(.edge-active) {
+      opacity: 0.25;
+    }
+    .has-selection .diagram-edge.edge-active {
+      opacity: 1;
+    }
+    .has-selection .diagram-edge.edge-active path {
+      stroke-width: 2.75px;
+    }
+
+    .pan-grab { cursor: grab; }
+    .pan-grabbing { cursor: grabbing; }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== TOP HEADER BAR ==================== -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-20 shadow-sm shrink-0">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-emerald-800 text-white flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12h2" /><path d="M6 8v8" /><path d="M10 5v14" /><path d="M14 9v6" /><path d="M18 7v10" /><path d="M22 12h-2" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">Froggy Calls — Navigation Diagram</h1>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            Doc 4 • Section 4.2 (v1.3)
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 truncate">Windows-First v1.0 (macOS/Linux in Phase 5 v2.5) • 512 MB Limit • Species Builder &amp; .frogpack.zip</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+      <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="Release Scope Filter">
+        <button id="btnScopeAll" type="button"
+          class="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-slate-900 shadow-sm">
+          All Phases (v1.0–v3.0)
+        </button>
+        <button id="btnScopeMvp" type="button"
+          class="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          v1.0 MVP Scope (Windows)
+        </button>
+      </div>
+
+      <button id="btnMermaidModal" type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.98] transition-all shadow-sm">
+        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
+        </svg>
+        <span>Mermaid Source</span>
+      </button>
+
+      <button id="btnMobileInspector" type="button"
+        class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-50">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" /><line x1="15" y1="3" x2="15" y2="21" />
+        </svg>
+        <span>Inspector</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- CANVAS -->
+    <main class="flex-1 flex flex-col min-w-0 relative">
+      <div id="canvasViewport" class="flex-1 relative overflow-hidden canvas-grid pan-grab touch-none">
+
+        <!-- Zoom & Pan Toolbar -->
+        <div class="absolute top-3.5 left-3.5 z-10 flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-slate-200/90 rounded-xl p-1 shadow-sm">
+          <button id="btnZoomOut" type="button" title="Zoom Out (-)" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors" aria-label="Zoom Out">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /><line x1="8" y1="11" x2="14" y2="11" />
+            </svg>
+          </button>
+          <span id="zoomReadout" class="text-xs font-mono font-semibold text-slate-700 w-12 text-center">100%</span>
+          <button id="btnZoomIn" type="button" title="Zoom In (+)" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors" aria-label="Zoom In">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /><line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" />
+            </svg>
+          </button>
+          <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+          <button id="btnFitScreen" type="button" title="Fit Diagram to Screen (0)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors">Fit</button>
+          <button id="btnResetView" type="button" title="Reset to 100%" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors">Reset</button>
+        </div>
+
+        <div class="hidden sm:flex absolute top-3.5 right-3.5 z-10 items-center gap-2 bg-white/90 backdrop-blur-sm border border-slate-200/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-500 shadow-sm pointer-events-none">
+          <span>Drag to pan</span><span class="text-slate-300">•</span>
+          <span>Scroll to zoom</span><span class="text-slate-300">•</span>
+          <span>Click node to inspect</span>
+        </div>
+
+        <!-- SVG Stage (Expanded to 1840x1040 to accommodate Modals D & E cleanly) -->
+        <div id="svgStage" class="w-full h-full flex items-center justify-center origin-top-left">
+          <svg id="navDiagramSvg" viewBox="0 0 1840 1040" width="1840" height="1040" xmlns="http://www.w3.org/2000/svg"
+               class="overflow-visible select-none" role="img" aria-label="Froggy Calls Master Navigation Flowchart v1.1">
+
+            <defs>
+              <filter id="shadowSoft" x="-6%" y="-6%" width="114%" height="118%">
+                <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08" />
+              </filter>
+              <filter id="shadowShell" x="-6%" y="-8%" width="114%" height="122%">
+                <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#052e16" flood-opacity="0.18" />
+              </filter>
+
+              <marker id="arrowForest" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#166534" />
+              </marker>
+              <marker id="arrowCross" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#047857" />
+              </marker>
+              <marker id="arrowAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#b45309" />
+              </marker>
+              <marker id="arrowPurple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#7e22ce" />
+              </marker>
+              <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#4338ca" />
+              </marker>
+              <marker id="arrowTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#0f766e" />
+              </marker>
+            </defs>
+
+            <!-- FUTURE PHASES BACKDROP BAND -->
+            <g class="future-element">
+              <rect x="148" y="732" width="1524" height="214" rx="18" fill="#f1f5f9" fill-opacity="0.65"
+                    stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6" />
+              <rect x="782" y="719" width="256" height="24" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+              <text x="910" y="735" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="#64748b">
+                FUTURE PHASE EXTENSIONS (v1.5 – v3.0)
+              </text>
+            </g>
+
+            <!-- ==================== CONNECTORS & EDGE LABELS ==================== -->
+            <g id="edgesLayer">
+
+              <!-- 1. SHELL -> 5 CORE SCREENS -->
+              <g class="diagram-edge" data-from="shell" data-to="library">
+                <path d="M 910 112 L 910 146 L 304 146 Q 296 146 296 154 L 296 244"
+                      fill="none" stroke="#166534" stroke-width="2" marker-end="url(#arrowForest)" />
+              </g>
+              <g class="diagram-edge" data-from="shell" data-to="workspace">
+                <path d="M 910 112 L 910 146 L 608 146 Q 600 146 600 154 L 600 244"
+                      fill="none" stroke="#166534" stroke-width="2" marker-end="url(#arrowForest)" />
+              </g>
+              <g class="diagram-edge" data-from="shell" data-to="species">
+                <path d="M 910 112 L 910 244"
+                      fill="none" stroke="#166534" stroke-width="2" marker-end="url(#arrowForest)" />
+              </g>
+              <g class="diagram-edge" data-from="shell" data-to="settings">
+                <path d="M 910 112 L 910 146 L 1212 146 Q 1220 146 1220 154 L 1220 244"
+                      fill="none" stroke="#166534" stroke-width="2" marker-end="url(#arrowForest)" />
+              </g>
+              <g class="diagram-edge" data-from="shell" data-to="guide">
+                <path d="M 910 112 L 910 146 L 1522 146 Q 1530 146 1530 154 L 1530 244"
+                      fill="none" stroke="#166534" stroke-width="2" marker-end="url(#arrowForest)" />
+              </g>
+
+              <!-- 2. CROSS-SCREEN NAVIGATION FLOWS -->
+              <g class="diagram-edge" data-from="library" data-to="workspace">
+                <path d="M 385 246 L 385 218 Q 385 210 393 210 L 502 210 Q 510 210 510 218 L 510 244"
+                      fill="none" stroke="#047857" stroke-width="2" marker-end="url(#arrowCross)" />
+                <rect x="389" y="198" width="118" height="23" rx="11.5" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2" />
+                <text x="448" y="213.5" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Open Recording</text>
+              </g>
+
+              <g class="diagram-edge" data-from="workspace" data-to="species">
+                <path d="M 680 246 L 680 218 Q 680 210 688 210 L 822 210 Q 830 210 830 218 L 830 244"
+                      fill="none" stroke="#047857" stroke-width="2" marker-end="url(#arrowCross)" />
+                <rect x="662" y="198" width="186" height="23" rx="11.5" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2" />
+                <text x="755" y="213.5" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Click Identified Species Card</text>
+              </g>
+
+              <g class="diagram-edge" data-from="workspace" data-to="settings">
+                <path d="M 640 246 L 640 182 Q 640 174 648 174 L 1167 174 Q 1175 174 1175 182 L 1175 244"
+                      fill="none" stroke="#047857" stroke-width="2" marker-end="url(#arrowCross)" />
+                <rect x="975" y="162" width="160" height="23" rx="11.5" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2" />
+                <text x="1055" y="177.5" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Switch Analysis Engine</text>
+              </g>
+
+              <!-- 3. CORE v1.0 MODAL CONNECTIONS (5 Modals: A, C, B, D, E) -->
+              <!-- Library -> Modal A -->
+              <g class="diagram-edge" data-from="library" data-to="modal-import">
+                <path d="M 270 380 L 270 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+                <rect x="184" y="432" width="172" height="24" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" />
+                <text x="270" y="448" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Add Audio / Edit Metadata</text>
+              </g>
+
+              <!-- Library -> Modal C -->
+              <g class="diagram-edge" data-from="library" data-to="modal-export">
+                <path d="M 374 380 L 374 436 Q 374 444 382 444 L 542 444 Q 550 444 550 452 L 550 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+                <rect x="394" y="432" width="144" height="24" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" />
+                <text x="466" y="448" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Export Research Data</text>
+              </g>
+
+              <!-- Workspace -> Modal C -->
+              <g class="diagram-edge" data-from="workspace" data-to="modal-export">
+                <path d="M 550 380 L 550 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+              </g>
+
+              <!-- Workspace -> Modal B -->
+              <g class="diagram-edge" data-from="workspace" data-to="modal-verify">
+                <path d="M 670 380 L 670 416 Q 670 424 678 424 L 822 424 Q 830 424 830 432 L 830 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+                <rect x="668" y="412" width="166" height="24" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" />
+                <text x="751" y="428" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Click Highlighted Segment</text>
+              </g>
+
+              <!-- Species Guide -> Modal D (Species Profile Editor) -->
+              <g class="diagram-edge" data-from="species" data-to="modal-species-editor">
+                <path d="M 910 380 L 910 436 Q 910 444 918 444 L 1117 444 Q 1125 444 1125 452 L 1125 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+                <rect x="938" y="432" width="160" height="24" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" />
+                <text x="1018" y="448" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">New / Edit Frog Profile</text>
+              </g>
+
+              <!-- Modal B -> Modal D (Promote Unknown to New Species) -->
+              <g class="diagram-edge" data-from="modal-verify" data-to="modal-species-editor">
+                <path d="M 956 566 L 1012 566"
+                      fill="none" stroke="#b45309" stroke-width="2.2" marker-end="url(#arrowAmber)" />
+                <rect x="936" y="632" width="174" height="22" rx="11" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2" />
+                <text x="1023" y="647" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">Promote Unknown → New</text>
+              </g>
+
+              <!-- Species Guide -> Modal E (Species Pack Import/Export Wizard) -->
+              <g class="diagram-edge" data-from="species" data-to="modal-pack-wizard">
+                <path d="M 985 380 L 985 406 Q 985 414 993 414 L 1437 414 Q 1445 414 1445 422 L 1445 508"
+                      fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrowAmber)" />
+                <rect x="1154" y="402" width="176" height="24" rx="12" fill="#ffffff" stroke="#fde68a" stroke-width="1.2" />
+                <text x="1242" y="418" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Import / Export .frogpack</text>
+              </g>
+
+              <!-- 4. FUTURE PHASE DASHED CONNECTORS -->
+              <!-- Shell -> Phase 3 Community -->
+              <g class="diagram-edge future-element" data-from="shell" data-to="phase3-community">
+                <path d="M 1170 68 L 1747 68 Q 1755 68 1755 76 L 1755 828 Q 1755 836 1747 836 L 1652 836"
+                      fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowPurple)" />
+                <rect x="1681" y="446" width="148" height="24" rx="12" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2" />
+                <text x="1755" y="462" text-anchor="middle" font-size="11" font-weight="600" fill="#6b21a8">Online Mode Enabled</text>
+              </g>
+
+              <!-- Settings -> Phase 3 Community -->
+              <g class="diagram-edge future-element" data-from="settings" data-to="phase3-community">
+                <path d="M 1270 380 L 1270 670 Q 1270 678 1278 678 L 1352 678 Q 1360 678 1360 686 L 1360 758"
+                      fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowPurple)" />
+                <rect x="1216" y="656" width="148" height="24" rx="12" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2" />
+                <text x="1290" y="672" text-anchor="middle" font-size="11" font-weight="600" fill="#6b21a8">Configure Cloud Sync</text>
+              </g>
+
+              <!-- Modal E (Pack Wizard) -> Phase 3 Community -->
+              <g class="diagram-edge future-element" data-from="modal-pack-wizard" data-to="phase3-community">
+                <path d="M 1460 624 L 1460 758"
+                      fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowPurple)" />
+                <rect x="1378" y="666" width="164" height="24" rx="12" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2" />
+                <text x="1460" y="682" text-anchor="middle" font-size="11" font-weight="600" fill="#6b21a8">Shared Community Packs</text>
+              </g>
+
+              <!-- Settings -> Phase 4 ML -->
+              <g class="diagram-edge future-element" data-from="settings" data-to="phase4-ml">
+                <path d="M 1210 380 L 1210 470 Q 1210 478 1202 478 L 1002 478 Q 994 478 994 486 L 994 758"
+                      fill="none" stroke="#4338ca" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowIndigo)" />
+                <rect x="932" y="682" width="124" height="24" rx="12" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2" />
+                <text x="994" y="698" text-anchor="middle" font-size="11" font-weight="600" fill="#3730a3">Add ML Adapter</text>
+              </g>
+
+              <!-- Workspace -> Phase 4 ML -->
+              <g class="diagram-edge future-element" data-from="workspace" data-to="phase4-ml">
+                <path d="M 624 380 L 624 472 Q 624 480 632 480 L 690 480 Q 698 480 698 488 L 698 758"
+                      fill="none" stroke="#4338ca" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowIndigo)" />
+                <rect x="633" y="682" width="130" height="24" rx="12" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2" />
+                <text x="698" y="698" text-anchor="middle" font-size="11" font-weight="600" fill="#3730a3">Run ML Inference</text>
+              </g>
+
+              <!-- Phase 5 Mobile -> Library -->
+              <g class="diagram-edge future-element" data-from="phase5-mobile" data-to="library">
+                <path d="M 170 836 L 93 836 Q 85 836 85 828 L 85 321 Q 85 313 93 313 L 168 313"
+                      fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowTeal)" />
+                <rect x="17" y="564" width="136" height="24" rx="12" fill="#ffffff" stroke="#99f6e4" stroke-width="1.2" />
+                <text x="85" y="580" text-anchor="middle" font-size="11" font-weight="600" fill="#115e59">Import Field Queue</text>
+              </g>
+
+              <!-- Phase 5 Mobile -> Phase 3 Community -->
+              <g class="diagram-edge future-element" data-from="phase5-mobile" data-to="phase3-community">
+                <path d="M 355 912 L 355 974 Q 355 982 363 982 L 1432 982 Q 1440 982 1440 974 L 1440 914"
+                      fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowTeal)" />
+                <rect x="820" y="970" width="160" height="24" rx="12" fill="#ffffff" stroke="#99f6e4" stroke-width="1.2" />
+                <text x="900" y="986" text-anchor="middle" font-size="11" font-weight="600" fill="#115e59">Sync Field Recordings</text>
+              </g>
+
+            </g>
+
+            <!-- ==================== FLOWCHART NODES ==================== -->
+            <g id="nodesLayer">
+
+              <!-- TIER 1: DESKTOP SHELL -->
+              <g class="diagram-node" data-id="shell" tabindex="0" role="button" aria-label="App Launch and Persistent Navigation Rail">
+                <rect class="node-box" x="650" y="24" width="520" height="88" rx="14"
+                      fill="#14532d" stroke="#052e16" stroke-width="2.5" filter="url(#shadowShell)" />
+                <rect x="784" y="34" width="252" height="20" rx="10" fill="#166534" stroke="#4ade80" stroke-opacity="0.45" stroke-width="1" />
+                <text x="910" y="48" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#bbf7d0">
+                  WINDOWS v1.0 SHELL • MAC/LINUX IN v2.5
+                </text>
+                <text x="910" y="74" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">
+                  App Launch &amp; Persistent Navigation Rail
+                </text>
+                <text x="910" y="96" text-anchor="middle" font-size="12" font-weight="500" fill="#dcfce7">
+                  Windows-First v1.0 (macOS &amp; Linux in Phase 5 v2.5)  •  Offline SQLite + Media
+                </text>
+              </g>
+
+              <!-- TIER 2: FIVE CORE v1.0 DESKTOP SCREENS -->
+              <!-- Screen 1: Library -->
+              <g class="diagram-node" data-id="library" tabindex="0" role="button" aria-label="Screen 1: Library and Recordings Dashboard">
+                <rect class="node-box" x="170" y="246" width="252" height="134" rx="12"
+                      fill="#ecfdf5" stroke="#166534" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="184" y="258" width="106" height="20" rx="6" fill="#d1fae5" />
+                <text x="237" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">SCREEN 1 • v1.0</text>
+                <text x="408" y="272" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#047857">FR-01, FR-02</text>
+                <text x="184" y="300" font-size="13.5" font-weight="700" fill="#064e3b">
+                  <tspan x="184" dy="0">Library &amp; Recordings</tspan>
+                  <tspan x="184" dy="17">Dashboard</tspan>
+                </text>
+                <text x="184" y="338" font-size="11" fill="#1e3a2f">
+                  <tspan x="184" dy="0">Drag-and-drop up to 512 MB audio,</tspan>
+                  <tspan x="184" dy="15">batch list, &amp; status filters</tspan>
+                </text>
+              </g>
+
+              <!-- Screen 2: Analysis Workspace -->
+              <g class="diagram-node" data-id="workspace" tabindex="0" role="button" aria-label="Screen 2: Analysis Workspace">
+                <rect class="node-box" x="474" y="246" width="252" height="134" rx="12"
+                      fill="#ecfdf5" stroke="#166534" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="488" y="258" width="106" height="20" rx="6" fill="#d1fae5" />
+                <text x="541" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">SCREEN 2 • v1.0</text>
+                <text x="712" y="272" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#047857">FR-03–05, 07</text>
+                <text x="488" y="302" font-size="14" font-weight="700" fill="#064e3b">Analysis Workspace</text>
+                <text x="488" y="324" font-size="11" fill="#1e3a2f">
+                  <tspan x="488" dy="0">Waveform &amp; Spectrogram, Known vs.</tspan>
+                  <tspan x="488" dy="15">Unknown Frog Call Highlights,</tspan>
+                  <tspan x="488" dy="15">&amp; Segment Jump List</tspan>
+                </text>
+              </g>
+
+              <!-- Screen 3: Species Guide -->
+              <g class="diagram-node" data-id="species" tabindex="0" role="button" aria-label="Screen 3: Species Guide and Detail View">
+                <rect class="node-box" x="784" y="246" width="252" height="134" rx="12"
+                      fill="#ecfdf5" stroke="#166534" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="798" y="258" width="106" height="20" rx="6" fill="#d1fae5" />
+                <text x="851" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">SCREEN 3 • v1.0</text>
+                <text x="1022" y="272" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#047857">FR-06, 14, 15</text>
+                <text x="798" y="300" font-size="13.5" font-weight="700" fill="#064e3b">
+                  <tspan x="798" dy="0">Species Guide &amp;</tspan>
+                  <tspan x="798" dy="17">Editable Catalog</tspan>
+                </text>
+                <text x="798" y="338" font-size="11" fill="#1e3a2f">
+                  <tspan x="798" dy="0">BirdNET-style frog profiles, photos,</tspan>
+                  <tspan x="798" dy="15">custom builder, &amp; .frogpack tools</tspan>
+                </text>
+              </g>
+
+              <!-- Screen 4: Settings -->
+              <g class="diagram-node" data-id="settings" tabindex="0" role="button" aria-label="Screen 4: Settings and Engine Config">
+                <rect class="node-box" x="1094" y="246" width="252" height="134" rx="12"
+                      fill="#ecfdf5" stroke="#166534" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="1108" y="258" width="106" height="20" rx="6" fill="#d1fae5" />
+                <text x="1161" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">SCREEN 4 • v1.0</text>
+                <text x="1332" y="272" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#047857">FR-08, 13, 16</text>
+                <text x="1108" y="300" font-size="13.5" font-weight="700" fill="#064e3b">Settings &amp; Engine Config</text>
+                <text x="1108" y="322" font-size="11" fill="#1e3a2f">
+                  <tspan x="1108" dy="0">AudioAnalysisPort [Mock/HTTP],</tspan>
+                  <tspan x="1108" dy="15">Offline/Online toggle scaffold,</tspan>
+                  <tspan x="1108" dy="15">&amp; Workspace .zip backup</tspan>
+                </text>
+              </g>
+
+              <!-- Screen 5: In-App Guide -->
+              <g class="diagram-node" data-id="guide" tabindex="0" role="button" aria-label="Screen 5: In-App Biologist User Guide">
+                <rect class="node-box" x="1404" y="246" width="252" height="134" rx="12"
+                      fill="#ecfdf5" stroke="#166534" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="1418" y="258" width="106" height="20" rx="6" fill="#d1fae5" />
+                <text x="1471" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">SCREEN 5 • v1.0</text>
+                <text x="1642" y="272" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#047857">FR-12</text>
+                <text x="1418" y="300" font-size="13.5" font-weight="700" fill="#064e3b">
+                  <tspan x="1418" dy="0">In-App Biologist</tspan>
+                  <tspan x="1418" dy="17">User Guide</tspan>
+                </text>
+                <text x="1418" y="338" font-size="11" fill="#1e3a2f">
+                  <tspan x="1418" dy="0">Quickstart, Audacity &gt;512 MB guide,</tspan>
+                  <tspan x="1418" dy="15">Species Pack &amp; R/CSV tips</tspan>
+                </text>
+              </g>
+
+              <!-- TIER 3: FIVE CORE v1.0 MODALS & WIZARDS -->
+              <!-- Modal A: Import & Metadata -->
+              <g class="diagram-node" data-id="modal-import" tabindex="0" role="button" aria-label="Modal A: Import and Metadata Dialog">
+                <rect class="node-box" x="168" y="510" width="228" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="184" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="232" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL A • v1.0</text>
+                <text x="184" y="560" font-size="13" font-weight="700" fill="#78350f">Import &amp; Metadata</text>
+                <text x="184" y="581" font-size="11" fill="#78350f">
+                  <tspan x="184" dy="0">512 MB check, GPS coords,</tspan>
+                  <tspan x="184" dy="15">&amp; Audacity tutorial link</tspan>
+                </text>
+              </g>
+
+              <!-- TIER 3: FIVE CORE v1.0 MODALS & WIZARDS -->
+              <!-- Modal A: Import & Metadata -->
+              <g class="diagram-node" data-id="modal-import" tabindex="0" role="button" aria-label="Modal A: Import and Metadata Dialog">
+                <rect class="node-box" x="168" y="510" width="228" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="184" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="232" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL A • v1.0</text>
+                <text x="184" y="560" font-size="13" font-weight="700" fill="#78350f">Import &amp; Metadata</text>
+                <text x="184" y="581" font-size="11" fill="#78350f">
+                  <tspan x="184" dy="0">Timestamp, GPS coords,</tspan>
+                  <tspan x="184" dy="15">site &amp; habitat notes</tspan>
+                </text>
+              </g>
+
+              <!-- Modal C: Data Export -->
+              <g class="diagram-node" data-id="modal-export" tabindex="0" role="button" aria-label="Modal C: Data Export Modal">
+                <rect class="node-box" x="436" y="510" width="228" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="452" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="500" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL C • v1.0</text>
+                <text x="648" y="535" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#b45309">FR-11</text>
+                <text x="452" y="560" font-size="13" font-weight="700" fill="#78350f">Data Export Modal</text>
+                <text x="452" y="581" font-size="11" fill="#78350f">
+                  <tspan x="452" dy="0">Export CSV / JSON for</tspan>
+                  <tspan x="452" dy="15">R, Excel, &amp; GIS tools</tspan>
+                </text>
+              </g>
+
+              <!-- Modal B: Segment Verification -->
+              <g class="diagram-node" data-id="modal-verify" tabindex="0" role="button" aria-label="Modal B: Segment Verification and Re-Label Modal">
+                <rect class="node-box" x="724" y="510" width="232" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="740" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="788" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL B • v1.0</text>
+                <text x="740" y="560" font-size="13" font-weight="700" fill="#78350f">Verify &amp; Re-Label Call</text>
+                <text x="740" y="581" font-size="11" fill="#78350f">
+                  <tspan x="740" dy="0">Confirm, reject, re-label,</tspan>
+                  <tspan x="740" dy="15">or promote Unknown call</tspan>
+                </text>
+              </g>
+
+              <!-- Modal D: Species Profile Editor (NEW in v1.1) -->
+              <g class="diagram-node" data-id="modal-species-editor" tabindex="0" role="button" aria-label="Modal D: Species Profile Editor">
+                <rect class="node-box" x="1014" y="510" width="248" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="1030" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="1078" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL D • v1.0</text>
+                <text x="1246" y="535" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#b45309">FR-14</text>
+                <text x="1030" y="560" font-size="13" font-weight="700" fill="#78350f">Species Profile Editor</text>
+                <text x="1030" y="581" font-size="11" fill="#78350f">
+                  <tspan x="1030" dy="0">Create/Edit/Archive frog,</tspan>
+                  <tspan x="1030" dy="15">photos, &amp; exemplar audio</tspan>
+                </text>
+              </g>
+
+              <!-- Modal E: Species Pack Import/Export Wizard (NEW in v1.1) -->
+              <g class="diagram-node" data-id="modal-pack-wizard" tabindex="0" role="button" aria-label="Modal E: Species Pack Import and Export Wizard">
+                <rect class="node-box" x="1322" y="510" width="268" height="114" rx="22"
+                      fill="#fffbeb" stroke="#d97706" stroke-width="2.2" filter="url(#shadowSoft)" />
+                <rect x="1338" y="522" width="96" height="19" rx="9.5" fill="#fef3c7" />
+                <text x="1386" y="535" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">MODAL E • v1.0</text>
+                <text x="1574" y="535" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#b45309">FR-15</text>
+                <text x="1338" y="560" font-size="13" font-weight="700" fill="#78350f">Species Pack Wizard</text>
+                <text x="1338" y="581" font-size="11" fill="#78350f">
+                  <tspan x="1338" dy="0">.frogpack.zip &amp; CSV template,</tspan>
+                  <tspan x="1338" dy="15">dedup &amp; conflict preview</tspan>
+                </text>
+              </g>
+
+              <!-- TIER 4: FUTURE PHASE EXTENSIONS -->
+              <!-- Phase 6 Mobile -->
+              <g class="diagram-node future-element" data-id="phase5-mobile" tabindex="0" role="button" aria-label="Phase 6 v3.0: Mobile Field Companion">
+                <rect class="node-box" x="170" y="760" width="370" height="152" rx="14"
+                      fill="#f0fdfa" stroke="#0f766e" stroke-width="2.5" stroke-dasharray="8 5" filter="url(#shadowSoft)" />
+                <rect x="188" y="774" width="144" height="22" rx="11" fill="#ccfbf1" stroke="#5eead4" stroke-width="1" />
+                <text x="260" y="789" text-anchor="middle" font-size="10" font-weight="700" fill="#115e59">PHASE 6 • v3.0 MOBILE</text>
+                <text x="522" y="789" text-anchor="end" font-size="10" font-weight="600" fill="#0f766e">FR-20</text>
+                <text x="188" y="821" font-size="15" font-weight="700" fill="#134e4a">Mobile Field Companion</text>
+                <text x="188" y="845" font-size="11.5" fill="#115e59">
+                  <tspan x="188" dy="0">Live field mic recording, automatic GPS</tspan>
+                  <tspan x="188" dy="17">tagging, and offline field upload queue</tspan>
+                  <tspan x="188" dy="17">for seamless desktop / cloud ingest.</tspan>
+                </text>
+              </g>
+
+              <!-- Phase 4 ML -->
+              <g class="diagram-node future-element" data-id="phase4-ml" tabindex="0" role="button" aria-label="Phase 4 v2.0: Automated ML Engine Manager">
+                <rect class="node-box" x="665" y="760" width="400" height="152" rx="14"
+                      fill="#eef2ff" stroke="#4338ca" stroke-width="2.5" stroke-dasharray="8 5" filter="url(#shadowSoft)" />
+                <rect x="683" y="774" width="142" height="22" rx="11" fill="#e0e7ff" stroke="#a5b4fc" stroke-width="1" />
+                <text x="754" y="789" text-anchor="middle" font-size="10" font-weight="700" fill="#312e81">PHASE 4 • v2.0 ML / AI</text>
+                <text x="1047" y="789" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#4338ca">FR-18</text>
+                <text x="683" y="821" font-size="15" font-weight="700" fill="#1e1b4b">Automated ML Engine Manager</text>
+                <text x="683" y="845" font-size="11.5" fill="#312e81">
+                  <tspan x="683" dy="0">Local Python/REST or ONNX/TFLite model</tspan>
+                  <tspan x="683" dy="17">mapped to canonical scientific names,</tspan>
+                  <tspan x="683" dy="17">confidence sliders &amp; batch tagging.</tspan>
+                </text>
+              </g>
+
+              <!-- Phase 3 Community -->
+              <g class="diagram-node future-element" data-id="phase3-community" tabindex="0" role="button" aria-label="Phase 3 v1.5: Community and Cloud Sync Hub">
+                <rect class="node-box" x="1210" y="760" width="440" height="152" rx="14"
+                      fill="#faf5ff" stroke="#7e22ce" stroke-width="2.5" stroke-dasharray="8 5" filter="url(#shadowSoft)" />
+                <rect x="1228" y="774" width="144" height="22" rx="11" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1" />
+                <text x="1300" y="789" text-anchor="middle" font-size="10" font-weight="700" fill="#581c87">PHASE 3 • v1.5 ONLINE</text>
+                <text x="1632" y="789" text-anchor="end" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace" fill="#7e22ce">FR-13, FR-17</text>
+                <text x="1228" y="821" font-size="15" font-weight="700" fill="#3b0764">Community &amp; Cloud Sync Hub</text>
+                <text x="1228" y="845" font-size="11.5" fill="#581c87">
+                  <tspan x="1228" dy="0">Enable Online Toggle, share Unknown calls</tspan>
+                  <tspan x="1228" dy="17">for peer verification, and publish/download</tspan>
+                  <tspan x="1228" dy="17">community-curated .frogpack.zip catalogs.</tspan>
+                </text>
+              </g>
+
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- LEGEND BAR -->
+      <footer class="bg-white border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs z-10 shrink-0">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Legend:</span>
+          <div class="flex items-center gap-2"><span class="w-5 h-3.5 rounded bg-emerald-900 border-2 border-emerald-950 inline-block"></span><span class="font-medium text-slate-700">Desktop Shell</span></div>
+          <div class="flex items-center gap-2"><span class="w-5 h-3.5 rounded bg-emerald-50 border-2 border-emerald-800 inline-block"></span><span class="font-medium text-slate-700">v1.0 Core Screens</span></div>
+          <div class="flex items-center gap-2"><span class="w-5 h-3.5 rounded-full bg-amber-50 border-2 border-amber-600 inline-block"></span><span class="font-medium text-slate-700">v1.0 Modals &amp; Wizards</span></div>
+          <div class="flex items-center gap-2"><span class="w-5 h-3.5 rounded bg-purple-50 border-2 border-dashed border-purple-700 inline-block"></span><span class="font-medium text-slate-700">Future Phases (3, 4, &amp; 6)</span></div>
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            <span>Phase 5 (v2.5): macOS &amp; Linux reuse identical desktop UI</span>
+          </div>
+        </div>
+        <div id="scopeStatusBadge" class="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Showing full roadmap (14 nodes • 22 flows)</span>
+        </div>
+      </footer>
+    </main>
+
+    <!-- RIGHT INSPECTOR SIDEBAR -->
+    <aside id="inspectorSidebar"
+      class="fixed inset-y-0 right-0 w-full max-w-sm bg-white border-l border-slate-200 shadow-xl z-30 transform translate-x-full transition-transform duration-200 ease-out lg:static lg:translate-x-0 lg:w-96 lg:shadow-none flex flex-col shrink-0">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Node Inspector</h2>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btnClearSelection" type="button" class="hidden text-xs font-semibold text-emerald-700 hover:text-emerald-900 px-2 py-1 rounded-lg hover:bg-emerald-50">Overview</button>
+          <button id="btnCloseMobileInspector" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70" aria-label="Close Inspector">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          </button>
+        </div>
+      </div>
+      <div id="inspectorContent" class="flex-1 overflow-y-auto p-5 select-text"></div>
+    </aside>
+
+    <div id="mobileInspectorBackdrop" class="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-20 hidden lg:hidden"></div>
+  </div>
+
+  <!-- MERMAID MODAL -->
+  <div id="mermaidModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Mermaid Flowchart Source (v1.3)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Matches <code class="font-mono text-emerald-700">04_navigation_diagram.md</code> Section 4.2</p>
+        </div>
+        <button id="btnCloseMermaid" type="button" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors" aria-label="Close modal">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto bg-slate-950 flex-1 select-text">
+        <pre id="mermaidCodeBlock" class="text-xs sm:text-[12.5px] leading-relaxed font-mono text-emerald-200 whitespace-pre overflow-x-auto"></pre>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between gap-3">
+        <span class="text-xs text-slate-500">Valid Mermaid v10+ syntax</span>
+        <div class="flex items-center gap-2">
+          <button id="btnCloseMermaidFooter" type="button" class="px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50">Close</button>
+          <button id="btnCopyMermaid" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-700 text-white hover:bg-emerald-800 transition-all shadow-sm">
+            <span id="copyMermaidLabel">Copy Mermaid Code</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastMessage" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-200 translate-y-2">
+    <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12" /></svg>
+    <span id="toastText">Copied to clipboard</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const NODE_DATA = {
+        shell: {
+          id: 'SHELL-00',
+          title: 'App Launch & Persistent Navigation Rail',
+          category: 'Desktop App Shell',
+          categoryColor: 'bg-emerald-900 text-white',
+          phase: 'Phase 2 — v1.0 Windows MVP (macOS/Linux in Phase 5 v2.5)',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-10', 'FR-19'],
+          summary: 'Persistent left Navigation Rail paired with a top status bar displaying active recording, selected AudioAnalysisPort engine, and Offline SQLite + managed media status. Ships Windows-first in v1.0 and expands identically to macOS & Linux in Phase 5 (v2.5).',
+          actions: [
+            'Switch between all 5 primary v1.0 screens in 1 click',
+            'Monitor active Audio-Matching Engine & Offline Mode indicator',
+            'Auto-initialize local SQLite database & media/ folder on launch'
+          ],
+          wireframe: 'docs/developer/wireframes/00_app_shell_navigation.excalidraw'
+        },
+        library: {
+          id: 'SCR-01',
+          title: 'Library & Recordings Dashboard',
+          category: 'v1.0 Core Screen',
+          categoryColor: 'bg-emerald-100 text-emerald-800',
+          phase: 'Phase 2 — v1.0 Windows MVP',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-01', 'FR-02', 'FR-10', 'FR-11'],
+          summary: 'Default landing screen where biologists batch-import field recordings (up to 512 MB per file, ~95 min mono WAV), filter by verification status or unknown call counts, and open files into the Analysis Workspace.',
+          actions: [
+            'Drag-and-drop WAV, MP3, FLAC, or OGG field recordings (512 MB limit)',
+            'Redirect >512 MB files to the Audacity Audio-Splitting Tutorial in Help',
+            'Filter library by date, site, analysis status, or unverified calls',
+            'Launch Import & Metadata Dialog or batch Data Export Modal'
+          ],
+          wireframe: 'docs/developer/wireframes/01_library_dashboard.excalidraw'
+        },
+        workspace: {
+          id: 'SCR-02',
+          title: 'Analysis Workspace',
+          category: 'v1.0 Core Screen',
+          categoryColor: 'bg-emerald-100 text-emerald-800',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-03', 'FR-04', 'FR-05', 'FR-07'],
+          summary: 'BirdNET-inspired bioacoustics review canvas featuring synchronized Waveform & Spectrogram views, color-coded Known vs. Unknown frog call boxes, and a clickable Segment Jump List.',
+          actions: [
+            'Zoom, pan, and scrub synchronized Waveform + Spectrogram timeline',
+            'Jump directly to Known (Green) or Unknown (Amber) frog calls',
+            'Verify, re-label, or promote Unknown calls into new Species profiles'
+          ],
+          wireframe: 'docs/developer/wireframes/02_analysis_workspace.excalidraw'
+        },
+        species: {
+          id: 'SCR-03',
+          title: 'Species Guide & Editable Catalog',
+          category: 'v1.0 Core Screen',
+          categoryColor: 'bg-emerald-100 text-emerald-800',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-06', 'FR-14', 'FR-15'],
+          summary: 'Offline searchable and biologist-editable frog species catalog. Supports BirdNET-style reference cards, manual profile creation/archiving, and standardized .frogpack.zip / CSV import & export.',
+          actions: [
+            'Search frogs by common name, scientific name, or kHz frequency band',
+            'Launch Species Profile Editor (+ New / Edit / Archive)',
+            'Launch Species Pack Wizard to import/export .frogpack.zip or CSV'
+          ],
+          wireframe: 'docs/developer/wireframes/03_species_guide.excalidraw'
+        },
+        settings: {
+          id: 'SCR-04',
+          title: 'Settings & Engine Config',
+          category: 'v1.0 Core Screen',
+          categoryColor: 'bg-emerald-100 text-emerald-800',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-08', 'FR-09', 'FR-13', 'FR-16'],
+          summary: 'Configuration hub for swapping AudioAnalysisPort adapters, viewing the Phase 3 Offline/Online toggle scaffold, and creating one-click Full Workspace (.zip) backups.',
+          actions: [
+            'Select active AudioAnalysisPort engine (Mock vs. Local HTTP)',
+            'View Offline/Online Mode toggle scaffold (activates in v1.5)',
+            'Run one-click Workspace Backup (.zip bundling .sqlite + media/)'
+          ],
+          wireframe: 'docs/developer/wireframes/04_settings_engine.excalidraw'
+        },
+        guide: {
+          id: 'SCR-05',
+          title: 'In-App Biologist User Guide',
+          category: 'v1.0 Core Screen',
+          categoryColor: 'bg-emerald-100 text-emerald-800',
+          phase: 'Phase 2 — v1.0 Windows MVP',
+          phaseBadge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          srs: ['FR-12'],
+          summary: 'Bundled, jargon-free offline documentation mirroring docs/user_guide/—including the Audacity Audio-Splitting Tutorial (01_AUDIO_PREP.md) for files over 512 MB and Managing Your Species Catalog—with offline PDF export.',
+          actions: [
+            'Follow Offline Quickstart & Audacity >512 MB splitting tutorial',
+            'Learn how to build custom frog profiles & .frogpack.zip archives',
+            'Save bundled Froggy_Calls_User_Guide.pdf for offline field use'
+          ],
+          wireframe: 'docs/developer/wireframes/05_in_app_user_guide.excalidraw'
+        },
+        'modal-import': {
+          id: 'MOD-A',
+          title: 'Import & Metadata Dialog',
+          category: 'v1.0 Core Modal',
+          categoryColor: 'bg-amber-100 text-amber-900',
+          phase: 'Phase 2 — v1.0 Windows MVP',
+          phaseBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+          srs: ['FR-01', 'FR-02'],
+          summary: 'Guided modal launched when adding audio files. Enforces the 512 MB per-file limit (linking to the Audacity tutorial in Screen 5 if exceeded) and captures timestamp, GPS coordinates, and field habitat notes.',
+          actions: [
+            'Validate 512 MB per-file limit; link oversized files to Audacity guide',
+            'Review auto-parsed audio duration, sample rate, and timestamps',
+            'Enter or edit GPS latitude/longitude and monitoring site name',
+            'Save metadata to SQLite and optionally launch immediate analysis'
+          ],
+          wireframe: 'docs/developer/wireframes/06_modal_import_metadata.excalidraw'
+        },
+        'modal-verify': {
+          id: 'MOD-B',
+          title: 'Verify & Re-Label Call Modal',
+          category: 'v1.0 Core Modal',
+          categoryColor: 'bg-amber-100 text-amber-900',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+          srs: ['FR-05', 'FR-07', 'FR-14'],
+          summary: 'Human-in-the-loop review modal opened from any highlighted call segment to confirm, reject, re-label, or promote an Unknown call directly into a new Species Profile.',
+          actions: [
+            'Confirm species ID or reject false positive detections',
+            'Re-assign segment to another frog from the local catalog',
+            'Click "Promote Unknown to New Species" to open Modal D pre-filled'
+          ],
+          wireframe: 'docs/developer/wireframes/07_modal_verify_relabel.excalidraw'
+        },
+        'modal-export': {
+          id: 'MOD-C',
+          title: 'Data Export Modal (CSV / JSON)',
+          category: 'v1.0 Core Modal',
+          categoryColor: 'bg-amber-100 text-amber-900',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+          srs: ['FR-11'],
+          summary: 'Research data exporter reachable from both Library and Workspace, outputting clean UTF-8 CSV or JSON compatible with R, Excel, and GIS software.',
+          actions: [
+            'Choose export scope: current recording or full selected library',
+            'Filter to verified-only detections or include Unknown calls',
+            'Write clean CSV or JSON file locally with zero network dependency'
+          ],
+          wireframe: 'docs/developer/wireframes/08_modal_data_export.excalidraw'
+        },
+        'modal-species-editor': {
+          id: 'MOD-D',
+          title: 'Species Profile Editor',
+          category: 'v1.0 Core Modal (New in v1.1)',
+          categoryColor: 'bg-amber-100 text-amber-900',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+          srs: ['FR-14'],
+          summary: 'In-app builder allowing biologists to manually create, edit, or archive frog species profiles—including attaching local photos and exemplar audio copied into the managed media/ folder.',
+          actions: [
+            'Enter scientific name, common names, kHz band, & habitat/region notes',
+            'Attach reference photos & exemplar call audio (managed media/)',
+            'Record optional GBIF / AmphibiaWeb IDs for taxonomic deduplication',
+            'Archive species linked to detections without corrupting history'
+          ],
+          wireframe: 'docs/developer/wireframes/09_modal_species_editor.excalidraw'
+        },
+        'modal-pack-wizard': {
+          id: 'MOD-E',
+          title: 'Species Pack Import/Export Wizard',
+          category: 'v1.0 Core Wizard (New in v1.1)',
+          categoryColor: 'bg-amber-100 text-amber-900',
+          phase: 'Phase 2 — v1.0 Desktop MVP',
+          phaseBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+          srs: ['FR-15'],
+          summary: 'Standardized catalog exchange wizard supporting .frogpack.zip archives and Excel/R-friendly species_template.csv files with pre-import validation and conflict resolution.',
+          actions: [
+            'Download blank species_template.csv for spreadsheet preparation',
+            'Import .frogpack.zip or CSV with taxonomic deduplication preview',
+            'Resolve duplicates via Skip, Update Empty Fields, or Overwrite',
+            'Export selected local species + media as a shareable .frogpack.zip'
+          ],
+          wireframe: 'docs/developer/wireframes/10_modal_pack_wizard.excalidraw'
+        },
+        'phase3-community': {
+          id: 'EXT-P3',
+          title: 'Community & Cloud Sync Hub',
+          category: 'Future Extension (Dashed)',
+          categoryColor: 'bg-purple-100 text-purple-900',
+          phase: 'Phase 3 — v1.5 Online Mode',
+          phaseBadge: 'bg-purple-100 text-purple-900 border-purple-300',
+          srs: ['FR-13', 'FR-17'],
+          summary: 'Optional collaborative hub activated when Online Mode is toggled on. Enables peer verification of Unknown frog calls and publishing/downloading community-curated .frogpack.zip catalogs.',
+          actions: [
+            'Submit anonymized UNKNOWN_FROG clips to peer biologist review queue',
+            'Download or publish versioned regional .frogpack.zip species catalogs',
+            'Reconcile cloud sync conflicts cleanly using UUIDv4 + taxon keys'
+          ],
+          wireframe: 'docs/developer/wireframes/11_future_community_hub.excalidraw'
+        },
+        'phase4-ml': {
+          id: 'EXT-P4',
+          title: 'Automated ML Engine Manager',
+          category: 'Future Extension (Dashed)',
+          categoryColor: 'bg-indigo-100 text-indigo-900',
+          phase: 'Phase 4 — v2.0 ML Integration',
+          phaseBadge: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+          srs: ['FR-18'],
+          summary: 'Pluggable ML adapter manager built on AudioAnalysisPort, running local Python/REST or ONNX/TFLite models whose outputs map directly to canonical scientific names.',
+          actions: [
+            'Switch between ONNX, TFLite, or local Python REST acoustic models',
+            'Tune species confidence threshold sliders and run batch inference',
+            'Benchmark accuracy against Phase 3 community-verified ground truth'
+          ],
+          wireframe: 'docs/developer/wireframes/12_future_ml_manager.excalidraw'
+        },
+        'phase5-mobile': {
+          id: 'EXT-P6',
+          title: 'Mobile Field Companion (iOS / Android)',
+          category: 'Future Extension (Dashed)',
+          categoryColor: 'bg-teal-100 text-teal-900',
+          phase: 'Phase 6 — v3.0 Mobile Release',
+          phaseBadge: 'bg-teal-100 text-teal-900 border-teal-300',
+          srs: ['FR-20'],
+          summary: 'Responsive Flutter mobile companion replacing the desktop rail with a bottom nav bar for live wetland field capture, automatic GPS tagging, and offline upload queuing.',
+          actions: [
+            'Capture live field audio with automatic GPS & timestamp metadata',
+            'Queue recordings offline in zero-connectivity wetland habitats',
+            'Sync field queue to Desktop Library or Phase 3 Community Hub'
+          ],
+          wireframe: 'docs/developer/wireframes/13_future_mobile_companion.excalidraw'
+        }
+      };
+
+      const FLOW_LINKS = [
+        { from: 'shell', to: 'library', label: 'Primary Nav Rail' },
+        { from: 'shell', to: 'workspace', label: 'Primary Nav Rail' },
+        { from: 'shell', to: 'species', label: 'Primary Nav Rail' },
+        { from: 'shell', to: 'settings', label: 'Primary Nav Rail' },
+        { from: 'shell', to: 'guide', label: 'Primary Nav Rail' },
+        { from: 'library', to: 'workspace', label: 'Open Recording' },
+        { from: 'workspace', to: 'species', label: 'Click Identified Species Card' },
+        { from: 'workspace', to: 'settings', label: 'Switch Analysis Engine' },
+        { from: 'library', to: 'modal-import', label: 'Add Audio / Edit Metadata' },
+        { from: 'library', to: 'modal-export', label: 'Export Research Data' },
+        { from: 'workspace', to: 'modal-export', label: 'Export Research Data' },
+        { from: 'workspace', to: 'modal-verify', label: 'Click Highlighted Segment' },
+        { from: 'species', to: 'modal-species-editor', label: 'New / Edit Frog Profile' },
+        { from: 'species', to: 'modal-pack-wizard', label: 'Import / Export .frogpack' },
+        { from: 'modal-verify', to: 'modal-species-editor', label: 'Promote Unknown to New Species' },
+        { from: 'shell', to: 'phase3-community', label: 'Online Mode Enabled (Phase 3)', dashed: true },
+        { from: 'settings', to: 'phase3-community', label: 'Configure Cloud Sync (Phase 3)', dashed: true },
+        { from: 'modal-pack-wizard', to: 'phase3-community', label: 'Shared Community Packs (Phase 3)', dashed: true },
+        { from: 'settings', to: 'phase4-ml', label: 'Add ML Adapter (Phase 4)', dashed: true },
+        { from: 'workspace', to: 'phase4-ml', label: 'Run ML Inference (Phase 4)', dashed: true },
+        { from: 'phase5-mobile', to: 'library', label: 'Import Field Queue (Phase 6)', dashed: true },
+        { from: 'phase5-mobile', to: 'phase3-community', label: 'Sync Field Recordings (Phase 6)', dashed: true }
+      ];
+
+      const MERMAID_SOURCE = `flowchart TD
+    Shell["App Launch & Persistent Navigation Rail<br/>(v1.0 Windows Desktop Shell; macOS & Linux in Phase 5 v2.5; Offline SQLite + Media)"]
+
+    Library["1. Library & Recordings Dashboard<br/>(FR-01, FR-02 — Drag-and-drop up to 512 MB WAV/MP3/FLAC/OGG, batch list)"]
+    Workspace["2. Analysis Workspace<br/>(FR-03–05, FR-07 — Waveform & Spectrogram, Known/Unknown Highlights)"]
+    Species["3. Species Guide & Editable Catalog<br/>(FR-06, FR-14, FR-15 — BirdNET-style frog profiles, photos, stats, catalog tools)"]
+    Settings["4. Settings & Engine Config<br/>(FR-08, FR-09, FR-13, FR-16 — AudioAnalysisPort, Mode toggle, Workspace .zip backup)"]
+    Guide["5. In-App Biologist User Guide<br/>(FR-12 — Offline Quickstart, Audacity splitting tutorial, Species Pack & CSV/R help)"]
+
+    ImportModal(["Modal A: Import & Metadata Dialog<br/>(512 MB Check, Timestamp, GPS, Habitat Notes)"])
+    VerifyModal(["Modal B: Verify & Re-Label Call Modal<br/>(Confirm, Reject, Tag Unknown Frog, Notes)"])
+    ExportModal(["Modal C: Data Export Modal — CSV / JSON<br/>(R, Excel, GIS formats; FR-11)"])
+    SpeciesEditor(["Modal D: Species Profile Editor<br/>(FR-14 — Create/Edit/Archive Frog, Photos, Exemplar Audio)"])
+    PackWizard(["Modal E: Species Pack Import/Export Wizard<br/>(FR-15 — .frogpack.zip / CSV, Deduplication & Conflict Preview)"])
+
+    Community["Phase 3 (v1.5): Community & Cloud Sync Hub<br/>(FR-13, FR-17 — Online Toggle, peer verification, shared Species Packs)"]
+    MLManager["Phase 4 (v2.0): Automated ML Engine Manager<br/>(FR-18 — Local Python/REST or ONNX/TFLite plugin, thresholds, batch tagging)"]
+    MobileApp["Phase 6 (v3.0): Mobile Field Companion — iOS / Android<br/>(FR-20 — Live field mic recording, auto GPS tagging, offline field queue)"]
+
+    Shell --> Library
+    Shell --> Workspace
+    Shell --> Species
+    Shell --> Settings
+    Shell --> Guide
+
+    Library -->|"Open Recording"| Workspace
+    Workspace -->|"Click Identified Species Card"| Species
+    Workspace -->|"Switch Analysis Engine"| Settings
+    ImportModal -->|"File > 512 MB: Audacity Tutorial"| Guide
+
+    Library -->|"Add Audio / Edit Metadata"| ImportModal
+    Workspace -->|"Click Highlighted Segment"| VerifyModal
+    Library -->|"Export Research Data"| ExportModal
+    Workspace -->|"Export Research Data"| ExportModal
+    Species -->|"New / Edit Species Profile"| SpeciesEditor
+    Species -->|"Import / Export Species Pack"| PackWizard
+    VerifyModal -->|"Promote Unknown to New Species"| SpeciesEditor
+
+    Shell -.->|"Online Mode Enabled"| Community
+    Settings -.->|"Configure Cloud Sync"| Community
+    Settings -.->|"Add ML Adapter"| MLManager
+    Workspace -.->|"Run ML Inference"| MLManager
+    PackWizard -.->|"Publish / Download Community Packs"| Community
+    MobileApp -.->|"Sync Field Recordings"| Community
+    MobileApp -.->|"Import Field Queue"| Library
+
+    classDef shell fill:#14532d,stroke:#052e16,stroke-width:2.5px,color:#ffffff
+    classDef screen fill:#ecfdf5,stroke:#166534,stroke-width:2px,color:#064e3b
+    classDef modal fill:#fffbeb,stroke:#d97706,stroke-width:2px,color:#78350f
+    classDef phase3 fill:#faf5ff,stroke:#7e22ce,stroke-width:2px,stroke-dasharray: 7 5,color:#3b0764
+    classDef phase4 fill:#eef2ff,stroke:#4338ca,stroke-width:2px,stroke-dasharray: 7 5,color:#1e1b4b
+    classDef phase6 fill:#f0fdfa,stroke:#0f766e,stroke-width:2px,stroke-dasharray: 7 5,color:#134e4a
+
+    class Shell shell
+    class Library,Workspace,Species,Settings,Guide screen
+    class ImportModal,VerifyModal,ExportModal,SpeciesEditor,PackWizard modal
+    class Community phase3
+    class MLManager phase4
+    class MobileApp phase6`;
+      const viewport = document.getElementById('canvasViewport');
+      const svgEl = document.getElementById('navDiagramSvg');
+      const zoomReadout = document.getElementById('zoomReadout');
+      const inspectorContent = document.getElementById('inspectorContent');
+      const inspectorSidebar = document.getElementById('inspectorSidebar');
+      const mobileBackdrop = document.getElementById('mobileInspectorBackdrop');
+      const btnClearSelection = document.getElementById('btnClearSelection');
+      const btnScopeAll = document.getElementById('btnScopeAll');
+      const btnScopeMvp = document.getElementById('btnScopeMvp');
+      const scopeStatusBadge = document.getElementById('scopeStatusBadge');
+      const mermaidModal = document.getElementById('mermaidModal');
+      const mermaidCodeBlock = document.getElementById('mermaidCodeBlock');
+      const copyMermaidLabel = document.getElementById('copyMermaidLabel');
+      const toastEl = document.getElementById('toastMessage');
+      const toastText = document.getElementById('toastText');
+
+      const SVG_W = 1840;
+      const SVG_H = 1040;
+
+      const state = {
+        scale: 0.68, translateX: 0, translateY: 0,
+        minScale: 0.28, maxScale: 2.2,
+        selectedNodeId: null, mvpOnly: false,
+        isPanning: false, didDrag: false,
+        startX: 0, startY: 0, originX: 0, originY: 0
+      };
+
+      function applyTransform() {
+        svgEl.style.transform = `translate(${state.translateX}px, ${state.translateY}px) scale(${state.scale})`;
+        svgEl.style.transformOrigin = '0 0';
+        zoomReadout.textContent = `${Math.round(state.scale * 100)}%`;
+      }
+
+      function fitToScreen() {
+        const rect = viewport.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const scaleX = (rect.width - 48) / SVG_W;
+        const scaleY = (rect.height - 64) / SVG_H;
+        const targetScale = Math.max(state.minScale, Math.min(1.05, Math.min(scaleX, scaleY)));
+        state.scale = targetScale;
+        state.translateX = (rect.width - SVG_W * targetScale) / 2;
+        state.translateY = (rect.height - SVG_H * targetScale) / 2 + 8;
+        applyTransform();
+      }
+
+      function resetView() {
+        const rect = viewport.getBoundingClientRect();
+        state.scale = 1.0;
+        state.translateX = Math.min(28, (rect.width - SVG_W) / 2);
+        state.translateY = 24;
+        applyTransform();
+      }
+
+      function zoomAt(factor, focalX, focalY) {
+        const rect = viewport.getBoundingClientRect();
+        const cx = typeof focalX === 'number' ? focalX : rect.width / 2;
+        const cy = typeof focalY === 'number' ? focalY : rect.height / 2;
+        const prevScale = state.scale;
+        const nextScale = Math.max(state.minScale, Math.min(state.maxScale, prevScale * factor));
+        if (nextScale === prevScale) return;
+        const worldX = (cx - state.translateX) / prevScale;
+        const worldY = (cy - state.translateY) / prevScale;
+        state.scale = nextScale;
+        state.translateX = cx - worldX * nextScale;
+        state.translateY = cy - worldY * nextScale;
+        applyTransform();
+      }
+
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        state.isPanning = true; state.didDrag = false;
+        state.startX = e.clientX; state.startY = e.clientY;
+        state.originX = state.translateX; state.originY = state.translateY;
+        viewport.classList.add('pan-grabbing'); viewport.classList.remove('pan-grab');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isPanning) return;
+        const dx = e.clientX - state.startX; const dy = e.clientY - state.startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) state.didDrag = true;
+        state.translateX = state.originX + dx; state.translateY = state.originY + dy;
+        applyTransform();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!state.isPanning) return;
+        state.isPanning = false;
+        viewport.classList.remove('pan-grabbing'); viewport.classList.add('pan-grab');
+      });
+
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = viewport.getBoundingClientRect();
+        zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - rect.left, e.clientY - rect.top);
+      }, { passive: false });
+
+      document.getElementById('btnZoomIn').addEventListener('click', () => zoomAt(1.2));
+      document.getElementById('btnZoomOut').addEventListener('click', () => zoomAt(1 / 1.2));
+      document.getElementById('btnFitScreen').addEventListener('click', fitToScreen);
+      document.getElementById('btnResetView').addEventListener('click', resetView);
+
+      function selectNode(nodeId, openMobileDrawer = false) {
+        state.selectedNodeId = nodeId;
+        document.querySelectorAll('.diagram-node').forEach((el) => el.classList.toggle('is-selected', el.dataset.id === nodeId));
+        const edges = document.querySelectorAll('.diagram-edge');
+        if (nodeId) {
+          svgEl.classList.add('has-selection');
+          edges.forEach((edge) => edge.classList.toggle('edge-active', edge.dataset.from === nodeId || edge.dataset.to === nodeId));
+          btnClearSelection.classList.remove('hidden');
+          renderNodeDetails(nodeId);
+          if (openMobileDrawer && window.innerWidth < 1024) toggleMobileInspector(true);
+        } else {
+          svgEl.classList.remove('has-selection');
+          edges.forEach((edge) => edge.classList.remove('edge-active'));
+          btnClearSelection.classList.add('hidden');
+          renderOverviewInspector();
+        }
+      }
+
+      function renderNodeDetails(nodeId) {
+        const info = NODE_DATA[nodeId];
+        if (!info) return;
+        const inbound = FLOW_LINKS.filter((l) => l.to === nodeId);
+        const outbound = FLOW_LINKS.filter((l) => l.from === nodeId);
+
+        const srsChips = info.srs.map((c) => `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">${c}</span>`).join('');
+        const actionsList = info.actions.map((a) => `<li class="flex items-start gap-2 text-xs text-slate-700 leading-relaxed"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0"></span><span>${a}</span></li>`).join('');
+
+        const renderLinks = (list, dir) => {
+          if (!list.length) return `<p class="text-xs text-slate-400 italic">None</p>`;
+          return list.map((link) => {
+            const targetId = dir === 'out' ? link.to : link.from;
+            const target = NODE_DATA[targetId];
+            const style = link.dashed ? 'border-dashed border-purple-300 bg-purple-50/60 hover:bg-purple-50' : 'border-slate-200 bg-slate-50/70 hover:bg-emerald-50/70 hover:border-emerald-300';
+            return `<button type="button" data-jump="${targetId}" class="w-full text-left px-3 py-2 rounded-xl border ${style} transition-colors flex items-center justify-between gap-2">
+              <div class="min-w-0"><div class="text-xs font-semibold text-slate-800 truncate">${target.title}</div><div class="text-[11px] text-slate-500 truncate">${dir === 'out' ? '→' : '←'} ${link.label}</div></div>
+              <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6" /></svg>
+            </button>`;
+          }).join('');
+        };
+
+        inspectorContent.innerHTML = `
+          <div class="space-y-5">
+            <div>
+              <div class="flex items-center flex-wrap gap-2 mb-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold ${info.categoryColor}">${info.id}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${info.phaseBadge}">${info.phase}</span>
+              </div>
+              <h3 class="text-base font-bold text-slate-900 leading-snug">${info.title}</h3>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">${info.summary}</p>
+            </div>
+            <div class="pt-3 border-t border-slate-100"><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Linked SRS Requirements</h4><div class="flex flex-wrap gap-1.5">${srsChips}</div></div>
+            <div class="pt-3 border-t border-slate-100"><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Core User Actions</h4><ul class="space-y-2">${actionsList}</ul></div>
+            <div class="pt-3 border-t border-slate-100"><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Excalidraw Wireframe</h4>
+              <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <code class="text-[11px] font-mono text-emerald-800 break-all">${info.wireframe}</code>
+                <button type="button" data-copy-path="${info.wireframe}" class="p-1.5 rounded-lg text-slate-500 hover:text-emerald-800 hover:bg-emerald-100/70 shrink-0" title="Copy path">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 space-y-3">
+              <div><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Outgoing Flows (${outbound.length})</h4><div class="space-y-1.5">${renderLinks(outbound, 'out')}</div></div>
+              <div><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Incoming Flows (${inbound.length})</h4><div class="space-y-1.5">${renderLinks(inbound, 'in')}</div></div>
+            </div>
+          </div>`;
+      }
+
+      function renderOverviewInspector() {
+        const groups = [
+          { label: 'Desktop Shell (v1.0)', ids: ['shell'], dot: 'bg-emerald-900' },
+          { label: 'Core v1.0 Desktop Screens', ids: ['library', 'workspace', 'species', 'settings', 'guide'], dot: 'bg-emerald-600' },
+          { label: 'v1.0 Modals & Wizards (Updated)', ids: ['modal-import', 'modal-verify', 'modal-export', 'modal-species-editor', 'modal-pack-wizard'], dot: 'bg-amber-500' },
+          { label: 'Future Phases (Dashed)', ids: ['phase3-community', 'phase4-ml', 'phase5-mobile'], dot: 'bg-purple-600' }
+        ];
+
+        const sections = groups.map((g) => {
+          const items = g.ids.map((id) => {
+            const item = NODE_DATA[id];
+            return `<button type="button" data-jump="${id}" class="w-full text-left px-3 py-2 rounded-xl border border-slate-200/80 hover:border-emerald-300 hover:bg-emerald-50/50 transition-all flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0"><span class="w-2 h-2 rounded-full ${g.dot} shrink-0"></span>
+              <div class="min-w-0"><div class="text-xs font-semibold text-slate-800 truncate">${item.title}</div><div class="text-[10.5px] font-mono text-slate-400">${item.id} • ${item.srs.join(', ')}</div></div></div>
+              <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6" /></svg>
+            </button>`;
+          }).join('');
+          return `<div><h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">${g.label}</h4><div class="space-y-1.5">${items}</div></div>`;
+        }).join('');
+
+        inspectorContent.innerHTML = `
+          <div class="space-y-5">
+            <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5">
+              <h3 class="text-xs font-bold text-emerald-950 mb-1">v1.3 Architecture Overview</h3>
+              <p class="text-xs text-emerald-900/80 leading-relaxed">
+                Synchronized with <strong>Windows-first v1.0</strong> (<strong>Phase 5 v2.5</strong> reuses this identical desktop UI on macOS &amp; Linux), the <strong>512 MB</strong> file limit + Audacity guide, <strong>Modal D</strong>, <strong>Modal E</strong>, and <strong>Phase 6 (v3.0) Mobile</strong>.
+              </p>
+            </div>
+            ${sections}
+          </div>`;
+      }
+
+      inspectorContent.addEventListener('click', (e) => {
+        const jumpBtn = e.target.closest('[data-jump]');
+        if (jumpBtn) { selectNode(jumpBtn.dataset.jump, false); return; }
+        const copyBtn = e.target.closest('[data-copy-path]');
+        if (copyBtn) copyTextToClipboard(copyBtn.dataset.copyPath, 'Wireframe path copied!');
+      });
+
+      document.querySelectorAll('.diagram-node').forEach((nodeEl) => {
+        nodeEl.addEventListener('click', (e) => { e.stopPropagation(); if (!state.didDrag) selectNode(nodeEl.dataset.id, true); });
+        nodeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(nodeEl.dataset.id, true); } });
+      });
+
+      viewport.addEventListener('click', (e) => {
+        if (!state.didDrag && (e.target === viewport || e.target === svgEl || e.target.id === 'svgStage')) selectNode(null);
+      });
+      btnClearSelection.addEventListener('click', () => selectNode(null));
+
+      function setScopeFilter(mvpOnly) {
+        state.mvpOnly = mvpOnly;
+        svgEl.classList.toggle('mvp-only-mode', mvpOnly);
+        btnScopeMvp.className = mvpOnly ? 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-emerald-700 text-white shadow-sm' : 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
+        btnScopeAll.className = !mvpOnly ? 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-slate-900 shadow-sm' : 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
+        scopeStatusBadge.innerHTML = mvpOnly
+          ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Highlighting v1.0 Windows Offline MVP (Phases 3, 4, &amp; 6 dimmed)</span>'
+          : '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Showing full roadmap (14 nodes • 22 flows)</span>';
+      }
+      btnScopeAll.addEventListener('click', () => setScopeFilter(false));
+      btnScopeMvp.addEventListener('click', () => setScopeFilter(true));
+
+      mermaidCodeBlock.textContent = MERMAID_SOURCE;
+      const openMermaid = () => { mermaidModal.classList.remove('hidden'); mermaidModal.classList.add('flex'); };
+      const closeMermaid = () => { mermaidModal.classList.add('hidden'); mermaidModal.classList.remove('flex'); };
+      document.getElementById('btnMermaidModal').addEventListener('click', openMermaid);
+      document.getElementById('btnCloseMermaid').addEventListener('click', closeMermaid);
+      document.getElementById('btnCloseMermaidFooter').addEventListener('click', closeMermaid);
+      mermaidModal.addEventListener('click', (e) => { if (e.target === mermaidModal) closeMermaid(); });
+
+      function copyTextToClipboard(text, msg) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+          showToast(msg); return true;
+        } catch { showToast('Copy failed'); return false; }
+      }
+
+      document.getElementById('btnCopyMermaid').addEventListener('click', () => {
+        if (copyTextToClipboard(MERMAID_SOURCE, 'Mermaid v1.1 copied to clipboard!')) {
+          copyMermaidLabel.textContent = 'Copied!';
+          setTimeout(() => { copyMermaidLabel.textContent = 'Copy Mermaid Code'; }, 2000);
+        }
+      });
+
+      let toastTimer = null;
+      function showToast(message) {
+        toastText.textContent = message;
+        toastEl.classList.remove('opacity-0', 'translate-y-2');
+        toastEl.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.classList.add('opacity-0', 'translate-y-2'); toastEl.classList.remove('opacity-100', 'translate-y-0'); }, 2200);
+      }
+
+      function toggleMobileInspector(show) {
+        inspectorSidebar.classList.toggle('translate-x-full', !show);
+        mobileBackdrop.classList.toggle('hidden', !show);
+      }
+      document.getElementById('btnMobileInspector').addEventListener('click', () => toggleMobileInspector(true));
+      document.getElementById('btnCloseMobileInspector').addEventListener('click', () => toggleMobileInspector(false));
+      mobileBackdrop.addEventListener('click', () => toggleMobileInspector(false));
+
+      renderOverviewInspector();
+      window.addEventListener('load', fitToScreen);
+      requestAnimationFrame(fitToScreen);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+name: Bug Report
+description: Report a crash, freeze, audio import issue, or unexpected behavior in Froggy Calls.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **Froggy Calls**! No coding or Markdown experience is needed—just fill out what you can below.
+        *(If your issue is specifically about a `.frogpack.zip` or `species_template.csv` file, please use the **Species Pack / Catalog Issue** form instead.)*
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Froggy Calls Version
+      description: Which version of Froggy Calls are you using? (Check Settings -> About)
+      placeholder: "e.g., v1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      description: Which OS are you running Froggy Calls on?
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Future / Phase 5)
+        - Linux (Future / Phase 5)
+    validations:
+      required: true
+
+  - type: input
+    id: audio_details
+    attributes:
+      label: Audio File Format & Size (if applicable)
+      description: If this happened while importing or analyzing audio, what format and size was the file? (v1.0 limit is 512 MB per file)
+      placeholder: "e.g., WAV, 320 MB, 44.1 kHz mono (or N/A)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Tell us what you clicked or did right before the problem happened.
+      placeholder: |
+        1. Opened Library Dashboard
+        2. Dragged in 'wetland_site_04.wav'
+        3. Clicked 'Run Analysis'
+        4. App froze / showed error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what actually happened instead?
+      placeholder: |
+        Expected: Spectrogram opens with highlighted frog calls.
+        Actual: Error banner appeared saying...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs_and_screenshots
+    attributes:
+      label: Screenshots or Error Logs (Optional)
+      description: |
+        Drag and drop screenshots or paste recent log lines here.
+        To find your logs on Windows, open **Settings -> Open Logs Folder** inside Froggy Calls (`%LOCALAPPDATA%\FroggyCalls\logs\`).
+        **Privacy note:** Please remove any sensitive/protected study-site GPS coordinates before uploading.
+      placeholder: "Paste log output or drag-and-drop screenshots here..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: uat_check
+    attributes:
+      label: Context (Optional)
+      options:
+        - label: This bug was found during Biologist UAT (User Acceptance Testing).

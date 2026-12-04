@@ -1,0 +1,60 @@
+# ==============================================================================
+# Froggy Calls — .gitignore
+# ==============================================================================
+
+# --- Dart & Flutter Defaults ---
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# --- Generated Code (Drift / build_runner policy) ---
+# Regenerate locally & in CI via:
+#   dart run build_runner build --delete-conflicting-outputs
+*.g.dart
+*.freezed.dart
+
+# --- Windows / Desktop Build Artifacts ---
+windows/flutter/ephemeral/
+macos/Flutter/ephemeral/
+linux/flutter/ephemeral/
+
+# --- Local Test Coverage & Logs ---
+coverage/
+logs/
+*.log
+
+# --- Local SQLite Databases & Managed Media Dumps ---
+# Prevents accidentally committing personal research databases or large audio.
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+local_media/
+workspace_backups/
+
+# --- Stray Field Audio & Packs (Allow curated sample_data/ only) ---
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.frogpack.zip
+!sample_data/**
+
+# --- OS & Editor Junk ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

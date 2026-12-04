@@ -1,0 +1,48 @@
+name: Feature Request
+description: Suggest a new bioacoustics workflow tool, visualization, or improvement.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We love hearing ideas from field biologists and developers! Before submitting, feel free to check `docs/developer/02_project_roadmap.md` to see if your idea is already planned for a future phase (Online Community, ML Models, macOS/Linux, or Mobile).
+
+  - type: textarea
+    id: workflow_problem
+    attributes:
+      label: What bioacoustics or research problem are you trying to solve?
+      description: Describe the workflow need first rather than just a specific button or menu.
+      placeholder: "e.g., When reviewing overnight wetland recordings, I need a quick way to filter detections by nocturnal time window..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed Solution
+      description: How do you imagine this working inside Froggy Calls?
+      placeholder: "e.g., Add a time-of-day filter slider to the Segment Jump List in the Analysis Workspace."
+    validations:
+      required: true
+
+  - type: textarea
+    id: current_workaround
+    attributes:
+      label: Current Workaround (Optional)
+      description: How do you currently handle this task (e.g., in Excel, R, Audacity, or another tool)?
+      placeholder: "e.g., Exporting CSV and filtering timestamps manually in R."
+    validations:
+      required: false
+
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your Primary Role
+      options:
+        - Biologist / Field Researcher
+        - Citizen Scientist / Naturalist
+        - Software Developer / Bioacoustics Engineer
+        - Other
+    validations:
+      required: false

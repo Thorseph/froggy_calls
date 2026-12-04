@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Biologist User Guide & FAQ
+    url: https://github.com/Thorseph/froggy_calls/tree/main/docs/user_guide
+    about: Step-by-step guides for installing, splitting >512 MB audio in Audacity, managing Species Packs, and exporting CSV/JSON.
+  - name: GitHub Discussions (Q&A & UAT Feedback)
+    url: https://github.com/Thorseph/froggy_calls/discussions
+    about: Ask general questions, share Biologist UAT impressions, or discuss amphibian bioacoustics workflows.

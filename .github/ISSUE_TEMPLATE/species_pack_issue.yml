@@ -1,0 +1,52 @@
+name: Species Pack / Catalog Issue
+description: Report a problem importing, exporting, or validating a .frogpack.zip archive or species_template.csv file.
+title: "[Species Pack]: "
+labels: ["species-pack", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for issues with `.frogpack.zip` archives, `species_template.csv` imports, missing media warnings, or scientific-name / GBIF / AmphibiaWeb deduplication.
+        For format details, see `docs/developer/SPECIES_PACK_SPEC.md`.
+
+  - type: dropdown
+    id: format_type
+    attributes:
+      label: Format Used
+      options:
+        - ".frogpack.zip archive"
+        - "species_template.csv (Excel / R)"
+        - "In-App Species Profile Editor (Modal D)"
+        - "Promote-from-Unknown shortcut"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: conflict_rule
+    attributes:
+      label: Conflict Resolution Rule Selected (if importing)
+      options:
+        - "Skip Existing"
+        - "Update Empty Fields Only"
+        - "Overwrite Existing"
+        - "N/A (Export or Manual Edit)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: warning_text
+    attributes:
+      label: Exact Warning or Error Message
+      description: Copy or describe any warnings shown in the Import Preview Summary.
+      placeholder: "e.g., Row 14: Missing media file 'media/hyla_versicolor.wav'..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample_row
+    attributes:
+      label: Sample CSV Row or JSON Snippet (Optional)
+      description: Paste a sanitized example row (with any private notes removed) so we can reproduce the parser behavior.
+      render: text
+    validations:
+      required: false
