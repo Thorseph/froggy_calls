@@ -55,6 +55,7 @@ class AudioPlaybackNotifier extends Notifier<PlaybackSnapshot> {
   }
 
   Player? _ensurePlayer() {
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return null;
     if (_player != null) return _player;
     try {
       final p = Player();

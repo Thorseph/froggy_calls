@@ -30,8 +30,8 @@ Froggy Calls is a cross-platform desktop application built with Flutter, modeled
 
 | Phase | Milestone | Focus |
 | :--- | :--- | :--- |
-| **Phase 1** | `v0.1` — Foundation *(Current)* | Public repo governance, architecture & spec docs, structured GitHub Issue/PR templates, CI/QA gates, sample data, starter Flutter shell. |
-| **Phase 2** | `v1.0` — Offline Desktop MVP | **Windows-first** offline desktop app, spectrogram review, Species Profile Builder, `.frogpack.zip`/CSV, Mock Engine. |
+| **Phase 1** | `v0.1` — Foundation *(Completed)* | Public repo governance, architecture & spec docs, structured GitHub Issue/PR templates, CI/QA gates, sample data, starter Flutter shell. |
+| **Phase 2** | `v1.0` — Offline Desktop MVP *(Current)* | **Windows-first** offline desktop app, spectrogram review, Species Profile Builder, `.frogpack.zip`/CSV, Mock Engine. |
 | **Phase 3** | `v1.5` — Community & Online | Toggleable Online Mode, cloud sync, peer verification of `UNKNOWN_FROG` calls, shared Species Pack repository. |
 | **Phase 4** | `v2.0` — Automated ML | Plugging real amphibian ML models (Python/REST, ONNX, TFLite) into `AudioAnalysisPort`. |
 | **Phase 5** | `v2.5` — macOS & Linux | Native macOS (`.dmg`) and Linux (`.AppImage`/`.deb`) desktop builds with full feature parity. |

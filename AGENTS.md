@@ -27,16 +27,16 @@ This file provides the complete engineering context, current build state, non-ne
     *   GitHub automation: `.github/ISSUE_TEMPLATE/` YAML forms, `PULL_REQUEST_TEMPLATE.md`, and Windows-first `.github/workflows/ci.yml`.
     *   Assets & fixtures: `assets/templates/species_template.csv` and `sample_data/ATTRIBUTION.md`.
     *   Flutter desktop shell: `pubspec.yaml`, `analysis_options.yaml`, `lib/main.dart` (5-destination `NavigationRail` + status bar), and `test/widget_test.dart`.
-*   **Phase 2 Workstream 3 (Database & Core Repositories — Scaffolded, Pending Local Verification):**
-    *   `lib/core/storage/app_storage_paths.dart`
-    *   `lib/data/database/tables.dart` & `lib/data/database/app_database.dart`
-    *   `lib/data/repositories/species_repository.dart` & `lib/data/repositories/recording_repository.dart`
-    *   `test/data/database_test.dart`
+*   **Phase 2 (`v1.0.0` — Windows-First Offline Desktop MVP — Implemented):**
+    *   **Workstream 3 (Data, Media, Logging & Species Packs):** Drift SQLite schema (`tables.dart`, `app_database.dart`), `SpeciesRepository`, `RecordingRepository`, `SettingsRepository`, `MediaStore` + Workspace `.zip` backup (`lib/data/media_store/`), rotating `AppLogger` (`lib/core/logging/`), `.frogpack.zip` & CSV `SpeciesPackService` (`lib/data/species_pack/`), and Riverpod providers (`lib/core/providers/`).
+    *   **Workstream 4 (API Port & Mock Engine):** `AudioAnalysisPort`, `MockAudioAnalysisAdapter` (`.mock.json` sidecars + deterministic fallback), `HttpAudioAnalysisAdapter` (`dio`), and `AnalysisOrchestrator` (`lib/data/audio_engine/`).
+    *   **Workstream 5 (Audio Engine & Visualizer):** `AudioFileInspector` (512 MB gate + header parsing), Isolate-based `SpectrogramEngine` (`fftea` STFT + WAV segment clipper), `AudioPlaybackNotifier` (`media_kit`), and 60 FPS `AudioTimelineCanvas`.
+    *   **Workstream 6 (Desktop UI & Modals A–E):** All 5 Navigation Rail screens (`Library`, `Analysis Workspace`, `Species Guide`, `Settings`, `In-App Biologist User Guide`), Modals A–E (`lib/features/modals/`), and CSV/JSON `DataExportService` (`lib/data/export/`).
+    *   **Workstream 7 (Docs, Fixtures & QA):** `docs/user_guide/` (`00_QUICKSTART.md`–`05_MANAGING_SPECIES_CATALOG.md`), `sample_data/` synthetic CC0 fixtures, `tool/generate_stress_wav.dart`, `integration_test/app_e2e_test.dart`, and native `windows/` runner.
 
-### Not Yet Generated / Remaining
-*   Native Windows runner folder (`windows/`) — must be generated once locally if missing.
-*   Generated Drift code (`*.g.dart`) — intentionally gitignored; must be regenerated via `build_runner`.
-*   Remaining Phase 2 Workstreams (3b through 7) and `docs/user_guide/` Markdown files.
+### Not Yet Generated / Remaining (CI / Local Build Policy)
+*   Generated Drift code (`*.g.dart`) — intentionally gitignored; must be regenerated via `dart run build_runner build --delete-conflicting-outputs`.
+*   Future roadmap phases (`v1.5` Online Community, `v2.0` Automated ML, `v2.5` macOS/Linux, `v3.0` Mobile) remain deferred per Section 6.
 
 ---
 

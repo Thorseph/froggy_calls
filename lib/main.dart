@@ -1,77 +1,131 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
 
-void main() {
-  runApp(const ProviderScope(child: FroggyCallsApp()));
+import 'core/providers/app_providers.dart';
+import 'core/providers/navigation_providers.dart';
+import 'core/storage/app_storage_paths.dart';
+import 'data/repositories/species_repository.dart';
+import 'features/library/library_screen.dart';
+import 'features/settings/settings_screen.dart';
+import 'features/species_guide/species_guide_screen.dart';
+import 'features/user_guide/user_guide_screen.dart';
+import 'features/workspace/analysis_workspace_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    MediaKit.ensureInitialized();
+  } catch (_) {
+    // Allow headless or minimal environments without native libmpv to start.
+  }
+
+  final storagePaths = await AppStoragePaths.initialize();
+  final container = ProviderContainer(
+    overrides: [
+      appStoragePathsProvider.overrideWithValue(storagePaths),
+    ],
+  );
+
+  await seedStarterSpeciesIfEmpty(container.read(speciesRepositoryProvider));
+
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const FroggyCallsApp(),
+    ),
+  );
 }
 
-/// Top-level destinations matching docs/developer/04_navigation_diagram.md.
+/// Seeds starter reference species on first launch when the catalog is empty.
+Future<void> seedStarterSpeciesIfEmpty(SpeciesRepository repo) async {
+  final existing = await repo.getSpeciesList(includeArchived: true);
+  if (existing.isNotEmpty) return;
+
+  await repo.createSpecies(
+    commonName: 'Gray Treefrog',
+    scientificName: 'Dryophytes versicolor',
+    taxonomicFamily: 'Hylidae',
+    gbifTaxonKey: 2427545,
+    amphibiaWebId: '1076',
+    minFreqHz: 1800,
+    maxFreqHz: 2600,
+    callDescription: 'Short, resonant, bird-like musical trill (0.5–1.5 s).',
+    habitatAndRegionNotes:
+        'Deciduous forests, wooded wetlands, and vernal pools (Eastern & Central North America).',
+    provenanceNotes: 'Froggy Calls v1.0 starter catalog',
+  );
+  await repo.createSpecies(
+    commonName: 'American Bullfrog',
+    scientificName: 'Lithobates catesbeianus',
+    taxonomicFamily: 'Ranidae',
+    gbifTaxonKey: 2427091,
+    amphibiaWebId: '5006',
+    minFreqHz: 200,
+    maxFreqHz: 1400,
+    callDescription: 'Deep, resonant low-frequency bellow ("jug-o-rum").',
+    habitatAndRegionNotes:
+        'Permanent ponds, lakes, marshes, and slow-moving streams.',
+    provenanceNotes: 'Froggy Calls v1.0 starter catalog',
+  );
+  await repo.createSpecies(
+    commonName: 'Spring Peeper',
+    scientificName: 'Pseudacris crucifer',
+    taxonomicFamily: 'Hylidae',
+    gbifTaxonKey: 2427646,
+    amphibiaWebId: '1022',
+    minFreqHz: 2500,
+    maxFreqHz: 3500,
+    callDescription: 'High, clear ascending peep repeated rapidly in chorus.',
+    habitatAndRegionNotes:
+        'Woodland marshes, flooded meadows, and temporary spring pools.',
+    provenanceNotes: 'Froggy Calls v1.0 starter catalog',
+  );
+}
+
+/// Top-level destinations matching `docs/developer/04_navigation_diagram.md`.
 enum AppDestination {
   library(
+    tab: AppNavTab.library,
     label: 'Library',
-    title: 'Library & Recordings Dashboard',
-    srsTags: 'FR-01, FR-02, FR-10, FR-11',
-    summary:
-        'Drag-and-drop WAV, MP3, FLAC, or OGG recordings (up to 512 MB per file), '
-        'filter by verification status, and launch batch exports.',
     icon: Icons.library_music_outlined,
     selectedIcon: Icons.library_music,
   ),
   workspace(
+    tab: AppNavTab.workspace,
     label: 'Workspace',
-    title: 'Analysis Workspace',
-    srsTags: 'FR-03, FR-04, FR-05, FR-07',
-    summary:
-        'Interactive 60 FPS waveform & spectrogram timeline with Known (Green) '
-        'and Unknown (Amber) frog call highlights and Segment Jump List.',
     icon: Icons.graphic_eq_outlined,
     selectedIcon: Icons.graphic_eq,
   ),
   speciesGuide(
+    tab: AppNavTab.speciesGuide,
     label: 'Species',
-    title: 'Species Guide & Editable Catalog',
-    srsTags: 'FR-06, FR-14, FR-15',
-    summary:
-        'BirdNET-style frog reference profiles, manual Species Profile Editor '
-        '(Modal D), and .frogpack.zip / CSV Species Pack Wizard (Modal E).',
     icon: Icons.menu_book_outlined,
     selectedIcon: Icons.menu_book,
   ),
   settings(
+    tab: AppNavTab.settings,
     label: 'Settings',
-    title: 'Settings & Engine Configuration',
-    srsTags: 'FR-08, FR-09, FR-13, FR-16',
-    summary:
-        'AudioAnalysisPort engine selector (Mock / Local HTTP), Offline/Online '
-        'toggle scaffold, Workspace .zip Backup, and Open Logs Folder.',
     icon: Icons.tune_outlined,
     selectedIcon: Icons.tune,
   ),
   userGuide(
+    tab: AppNavTab.userGuide,
     label: 'User Guide',
-    title: 'In-App Biologist User Guide',
-    srsTags: 'FR-12',
-    summary:
-        'Offline jargon-free guides including the Audacity >512 MB splitting '
-        'tutorial, Species Pack preparation, and CSV/R export tips.',
     icon: Icons.help_outline,
     selectedIcon: Icons.help,
   );
 
   const AppDestination({
+    required this.tab,
     required this.label,
-    required this.title,
-    required this.srsTags,
-    required this.summary,
     required this.icon,
     required this.selectedIcon,
   });
 
+  final AppNavTab tab;
   final String label;
-  final String title;
-  final String srsTags;
-  final String summary;
   final IconData icon;
   final IconData selectedIcon;
 }
@@ -96,20 +150,23 @@ class FroggyCallsApp extends StatelessWidget {
   }
 }
 
-class DesktopShellScreen extends StatefulWidget {
+class DesktopShellScreen extends ConsumerWidget {
   const DesktopShellScreen({super.key});
 
   @override
-  State<DesktopShellScreen> createState() => _DesktopShellScreenState();
-}
-
-class _DesktopShellScreenState extends State<DesktopShellScreen> {
-  int _selectedIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final destination = AppDestination.values[_selectedIndex];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeTab = ref.watch(selectedNavTabProvider);
+    final settings = ref.watch(engineSettingsProvider);
+    final selectedIndex = AppDestination.values.indexWhere(
+      (d) => d.tab == activeTab,
+    );
     final colorScheme = Theme.of(context).colorScheme;
+
+    final engineLabel = settings.engineKind == AnalysisEngineKind.mock
+        ? 'Mock Engine v0.1'
+        : 'Local HTTP Adapter';
+    final connectivityLabel =
+        settings.onlineMode ? 'Online Scaffold' : 'Offline Mode';
 
     return Scaffold(
       appBar: AppBar(
@@ -129,31 +186,32 @@ class _DesktopShellScreenState extends State<DesktopShellScreen> {
               ),
               SizedBox(width: 8),
               Text(
-                'v0.1.0 Shell',
+                'v1.0.0',
                 style: TextStyle(fontSize: 12, color: Color(0xFFBBF7D0)),
               ),
             ],
           ),
         ),
-        actions: const [
+        actions: [
           _StatusChip(
             icon: Icons.memory,
-            label: 'Mock Engine v0.1',
+            label: engineLabel,
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           _StatusChip(
-            icon: Icons.cloud_off,
-            label: 'Offline Mode',
+            icon: settings.onlineMode ? Icons.cloud_queue : Icons.cloud_off,
+            label: connectivityLabel,
           ),
-          SizedBox(width: 16),
+          const SizedBox(width: 16),
         ],
       ),
       body: Row(
         children: [
           NavigationRail(
-            selectedIndex: _selectedIndex,
+            selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
             onDestinationSelected: (index) {
-              setState(() => _selectedIndex = index);
+              ref.read(selectedNavTabProvider.notifier).state =
+                  AppDestination.values[index].tab;
             },
             labelType: NavigationRailLabelType.all,
             backgroundColor: colorScheme.surfaceContainerLow,
@@ -168,7 +226,13 @@ class _DesktopShellScreenState extends State<DesktopShellScreen> {
           ),
           const VerticalDivider(thickness: 1, width: 1),
           Expanded(
-            child: _ShellPlaceholderView(destination: destination),
+            child: switch (activeTab) {
+              AppNavTab.library => const LibraryScreen(),
+              AppNavTab.workspace => const AnalysisWorkspaceScreen(),
+              AppNavTab.speciesGuide => const SpeciesGuideScreen(),
+              AppNavTab.settings => const SettingsScreen(),
+              AppNavTab.userGuide => const UserGuideScreen(),
+            },
           ),
         ],
       ),
@@ -207,87 +271,6 @@ class _StatusChip extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ShellPlaceholderView extends StatelessWidget {
-  const _ShellPlaceholderView({required this.destination});
-
-  final AppDestination destination;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Card(
-          elevation: 0,
-          color: colorScheme.surfaceContainerLowest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: colorScheme.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: colorScheme.primaryContainer,
-                      foregroundColor: colorScheme.onPrimaryContainer,
-                      child: Icon(destination.selectedIcon),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            destination.title,
-                            style: textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'SRS: ${destination.srsTags}',
-                            style: textTheme.labelMedium?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  destination.summary,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Phase 1 (v0.1.0) starter shell — ready for Phase 2 implementation.',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: colorScheme.outline,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

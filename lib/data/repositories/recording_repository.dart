@@ -62,6 +62,12 @@ class RecordingRepository {
         .getSingleOrNull();
   }
 
+  Stream<AudioRecording?> watchRecording(String recordingUuid) {
+    return (_db.select(_db.audioRecordings)
+          ..where((t) => t.recordingUuid.equals(recordingUuid)))
+        .watchSingleOrNull();
+  }
+
   /// Registers a local audio file after enforcing v1.0 format and 512 MB gates.
   Future<String> addRecording({
     String? recordingUuid,

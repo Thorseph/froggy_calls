@@ -1,0 +1,39 @@
+{
+  "contract_version": "1.0",
+  "engine_name": "mock-frog-matcher",
+  "engine_version": "0.1.0",
+  "audio_file_id": "sample-chorus-001",
+  "detections": [
+    {
+      "segment_id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "start_sec": 0.8,
+      "end_sec": 2.2,
+      "classification_type": "KNOWN",
+      "scientific_name": "Dryophytes versicolor",
+      "gbif_taxon_key": "2427545",
+      "confidence": 0.94,
+      "low_freq_hz": 1800,
+      "high_freq_hz": 2600,
+      "metadata": {
+        "note": "Synthetic Gray Treefrog trill fixture"
+      }
+    },
+    {
+      "segment_id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "classification_type": "UNKNOWN_FROG",
+      "scientific_name": null,
+      "gbif_taxon_key": null,
+      "confidence": 0.79,
+      "low_freq_hz": 950,
+      "high_freq_hz": 1400,
+      "metadata": {
+        "note": "Synthetic Unknown harmonic pulse fixture"
+      }
+    }
+  ],
+  "metadata": {
+    "processing_time_ms": 12
+  }
+}

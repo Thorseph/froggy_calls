@@ -12,11 +12,11 @@ While the **Froggy Calls** application source code is licensed under the root `L
 
 | File Path | Content / Species | Author / Recordist | Source / Repository | License | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `sample_frog_chorus.wav` | Gray Treefrog (*Dryophytes versicolor*) & American Bullfrog (*Lithobates catesbeianus*) | `[TBD — e.g., Recordist Name]` | `[TBD — e.g., iNaturalist / Freesound / Xeno-canto URL]` | `CC0 1.0` or `CC-BY 4.0` | Primary QA & demo chorus clip (mono, 44.1 kHz WAV, < 10 MB). |
+| `sample_frog_chorus.wav` | Synthetic Gray Treefrog (*Dryophytes versicolor*) & Unknown harmonic pulse | Froggy Calls Contributors | Generated via `tool/generate_sample_data.dart` | `CC0 1.0` | Primary QA & demo chorus clip (mono, 16 kHz WAV, ~192 KB). |
 | `sample_frog_chorus.mock.json` | Deterministic mock detections for `sample_frog_chorus.wav` | Froggy Calls Contributors | Generated in-repo | `CC0 1.0` | Sidecar override for `MockAudioAnalysisAdapter` (see `API_CONTRACT.md`). |
-| `silence_test_5s.wav` | 5-second synthetic digital silence | Froggy Calls Contributors | Generated via Audacity / FFmpeg | `CC0 1.0` | Validates zero-detection UI banner (`detections: []`). |
+| `silence_test_5s.wav` | 5-second synthetic digital silence | Froggy Calls Contributors | Generated via `tool/generate_sample_data.dart` | `CC0 1.0` | Validates zero-detection UI banner (`detections: []`). |
 | `malformed_header.wav` | Intentionally truncated/corrupted WAV header | Froggy Calls Contributors | Generated in-repo | `CC0 1.0` | Validates `UNSUPPORTED_FORMAT` error handling without crashing. |
-| `sample_species_pack.frogpack.zip` | Starter 2-species `.frogpack.zip` (`manifest.json`, `species.json`, `media/`) | Froggy Calls Contributors | Generated in-repo | `CC0 1.0` or `CC-BY 4.0` | Matches `SPECIES_PACK_SPEC.md`; used by Modal E & QA tests. |
+| `sample_species_pack.frogpack.zip` | Starter 2-species `.frogpack.zip` (`manifest.json`, `species.json`) | Froggy Calls Contributors | Generated via `tool/generate_sample_data.dart` | `CC0 1.0` | Matches `SPECIES_PACK_SPEC.md`; used by Modal E & QA tests. |
 
 ---
 
