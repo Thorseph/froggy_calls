@@ -364,6 +364,97 @@ class SpeciesRepository {
     );
   }
 
+  Future<List<SpeciesProfile>> getSpeciesList({
+    bool includeArchived = false,
+  }) {
+    final query = _db.select(_db.speciesProfiles)
+      ..orderBy([(t) => OrderingTerm.asc(t.commonName)]);
+    if (!includeArchived) {
+      query.where((t) => t.isArchived.equals(false));
+    }
+    return query.get();
+  }
+
+  Future<void> updateSpecies({
+    required String speciesUuid,
+    required String commonName,
+    String? alternateNamesJson,
+    required String scientificName,
+    String? taxonomicFamily,
+    int? gbifTaxonKey,
+    String? amphibiaWebId,
+    double? minFreqHz,
+    double? maxFreqHz,
+    String? callDescription,
+    String? habitatAndRegionNotes,
+    String? provenanceNotes,
+    String? license,
+    String? referencePhotoRelPath,
+    String? referenceAudioRelPath,
+  }) async {
+    final trimmedSci = scientificName.trim();
+    await (_db.update(_db.speciesProfiles)
+          ..where((t) => t.speciesUuid.equals(speciesUuid)))
+        .write(
+      SpeciesProfilesCompanion(
+        commonName: Value(commonName.trim()),
+        alternateNamesJson: alternateNamesJson != null
+            ? Value(alternateNamesJson)
+            : const Value.absent(),
+        scientificName: Value(trimmedSci),
+        normalizedScientificName: Value(normalizeScientificName(trimmedSci)),
+        taxonomicFamily: Value(taxonomicFamily?.trim()),
+        gbifTaxonKey: Value(gbifTaxonKey),
+        amphibiaWebId: Value(amphibiaWebId?.trim()),
+        minFreqHz: Value(minFreqHz),
+        maxFreqHz: Value(maxFreqHz),
+        callDescription: Value(callDescription?.trim()),
+        habitatAndRegionNotes: Value(habitatAndRegionNotes?.trim()),
+        provenanceNotes: Value(provenanceNotes?.trim()),
+        license: license != null ? Value(license.trim()) : const Value.absent(),
+        referencePhotoRelPath: referencePhotoRelPath != null
+            ? Value(referencePhotoRelPath.trim())
+            : const Value.absent(),
+        referenceAudioRelPath: referenceAudioRelPath != null
+            ? Value(referenceAudioRelPath.trim())
+            : const Value.absent(),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  Future<void> logPackImport({
+    required String packName,
+    String? packVersion,
+    required String sourceFormat,
+    String? author,
+    String? license,
+    required String mergeStrategy,
+    required int insertedCount,
+    required int updatedCount,
+    required int skippedCount,
+  }) async {
+    await _db.into(_db.speciesPackImports).insert(
+          SpeciesPackImportsCompanion.insert(
+            packName: packName,
+            packVersion: Value(packVersion),
+            sourceFormat: sourceFormat,
+            author: Value(author),
+            license: Value(license),
+            mergeStrategy: mergeStrategy,
+            insertedCount: Value(insertedCount),
+            updatedCount: Value(updatedCount),
+            skippedCount: Value(skippedCount),
+          ),
+        );
+  }
+
+  Stream<List<SpeciesPackImport>> watchPackImports() {
+    return (_db.select(_db.speciesPackImports)
+          ..orderBy([(t) => OrderingTerm.desc(t.importedAt)]))
+        .watch();
+  }
+
   Value<String?> _fillIfEmpty(String? existing, String? incoming) {
     final hasExisting = existing != null && existing.trim().isNotEmpty;
     final hasIncoming = incoming != null && incoming.trim().isNotEmpty;

@@ -9,7 +9,7 @@ import '../database/app_database.dart';
 const int kMaxAudioFileSizeBytes = 512 * 1024 * 1024;
 
 /// Audio container extensions supported by Froggy Calls v1.0.
-const Set<String> kSupportedAudioFormats = {'wav', 'flac', 'mp3'};
+const Set<String> kSupportedAudioFormats = {'wav', 'flac', 'mp3', 'ogg'};
 
 class AudioFileTooLargeException implements Exception {
   const AudioFileTooLargeException({
@@ -127,6 +127,50 @@ class RecordingRepository {
         .go();
   }
 
+  Future<void> updateRecordingMetadata({
+    required String recordingUuid,
+    String? title,
+    DateTime? recordedAt,
+    String? siteName,
+    double? latitude,
+    double? longitude,
+    bool? isLocationSensitive,
+    String? notes,
+  }) async {
+    await (_db.update(_db.audioRecordings)
+          ..where((t) => t.recordingUuid.equals(recordingUuid)))
+        .write(
+      AudioRecordingsCompanion(
+        title: title != null ? Value(title.trim()) : const Value.absent(),
+        recordedAt:
+            recordedAt != null ? Value(recordedAt) : const Value.absent(),
+        siteName:
+            siteName != null ? Value(siteName.trim()) : const Value.absent(),
+        latitude: latitude != null ? Value(latitude) : const Value.absent(),
+        longitude: longitude != null ? Value(longitude) : const Value.absent(),
+        isLocationSensitive: isLocationSensitive != null
+            ? Value(isLocationSensitive)
+            : const Value.absent(),
+        notes: notes != null ? Value(notes.trim()) : const Value.absent(),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  Future<void> updateAnalysisStatus(
+    String recordingUuid,
+    String analysisStatus,
+  ) async {
+    await (_db.update(_db.audioRecordings)
+          ..where((t) => t.recordingUuid.equals(recordingUuid)))
+        .write(
+      AudioRecordingsCompanion(
+        analysisStatus: Value(analysisStatus),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
   Stream<List<Detection>> watchDetectionsForRecording(String recordingUuid) {
     return (_db.select(_db.detections)
           ..where((t) => t.recordingUuid.equals(recordingUuid))
@@ -174,5 +218,51 @@ class RecordingRepository {
           ),
         );
     return id;
+  }
+
+  Future<List<Detection>> getDetectionsForRecording(String recordingUuid) {
+    return (_db.select(_db.detections)
+          ..where((t) => t.recordingUuid.equals(recordingUuid))
+          ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))
+        .get();
+  }
+
+  Future<List<Detection>> getAllDetections() {
+    return (_db.select(_db.detections)
+          ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))
+        .get();
+  }
+
+  Future<void> updateDetectionLabel({
+    required String detectionUuid,
+    required String labelStatus,
+    String? speciesUuid,
+    bool clearSpeciesUuid = false,
+    String? reviewerNotes,
+  }) async {
+    await (_db.update(_db.detections)
+          ..where((t) => t.detectionUuid.equals(detectionUuid)))
+        .write(
+      DetectionsCompanion(
+        labelStatus: Value(labelStatus),
+        speciesUuid: clearSpeciesUuid
+            ? const Value(null)
+            : (speciesUuid != null ? Value(speciesUuid) : const Value.absent()),
+        reviewerNotes: reviewerNotes != null
+            ? Value(reviewerNotes.trim())
+            : const Value.absent(),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  Future<void> clearAutoDetectionsForRecording(String recordingUuid) async {
+    await (_db.delete(_db.detections)
+          ..where(
+            (t) =>
+                t.recordingUuid.equals(recordingUuid) &
+                t.sourceEngine.equals('manual').not(),
+          ))
+        .go();
   }
 }

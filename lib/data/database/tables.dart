@@ -52,6 +52,9 @@ class SpeciesProfiles extends Table {
   /// hard-deleted and must be archived instead.
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
 
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('local_only'))();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -71,7 +74,7 @@ class AudioRecordings extends Table {
 
   TextColumn get fileName => text()();
 
-  /// Lowercase format identifier: `wav`, `flac`, or `mp3`.
+  /// Lowercase format identifier: `wav`, `flac`, `mp3`, or `ogg`.
   TextColumn get fileFormat => text()();
 
   IntColumn get fileSizeBytes => integer()();
@@ -100,6 +103,9 @@ class AudioRecordings extends Table {
   /// One of: `unreviewed`, `in_progress`, `reviewed`, `mock_analyzed`.
   TextColumn get analysisStatus =>
       text().withDefault(const Constant('unreviewed'))();
+
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('local_only'))();
 
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -147,6 +153,9 @@ class Detections extends Table {
   TextColumn get sourceEngine => text().withDefault(const Constant('manual'))();
 
   TextColumn get reviewerNotes => text().nullable()();
+
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('local_only'))();
 
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
