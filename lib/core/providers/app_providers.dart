@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/audio_engine/analysis_orchestrator.dart';
 import '../../data/audio_engine/analysis_port.dart';
+import '../../data/audio_engine/audio_file_inspector.dart';
 import '../../data/audio_engine/http_analysis_adapter.dart';
 import '../../data/audio_engine/mock_analysis_adapter.dart';
+import '../../data/audio_engine/spectrogram_engine.dart';
 import '../../data/database/app_database.dart';
 import '../../data/media_store/media_store.dart';
 import '../../data/repositories/recording_repository.dart';
@@ -45,6 +47,14 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
 
 final mediaStoreProvider = Provider<MediaStore>((ref) {
   return MediaStore(ref.watch(appStoragePathsProvider));
+});
+
+final audioFileInspectorProvider = Provider<AudioFileInspector>((ref) {
+  return const AudioFileInspector();
+});
+
+final spectrogramEngineProvider = Provider<SpectrogramEngine>((ref) {
+  return const SpectrogramEngine();
 });
 
 final speciesPackServiceProvider = Provider<SpeciesPackService>((ref) {
