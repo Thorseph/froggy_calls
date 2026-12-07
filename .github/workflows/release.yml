@@ -1,0 +1,98 @@
+name: Froggy Calls Release (Windows-First)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-windows:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Generate Drift / codegen files
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Run Flutter static analysis
+        run: flutter analyze
+
+      - name: Run unit & widget tests
+        run: flutter test
+
+      - name: Build Windows release executable
+        run: flutter build windows --release
+
+      - name: Run Windows E2E integration test
+        run: flutter test integration_test/app_e2e_test.dart -d windows
+
+      - name: Package portable Windows release zip
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
+          $stage = "release_stage/Froggy_Calls_${tag}_windows_x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Path "build/windows/x64/runner/Release/*" -Destination $stage -Recurse -Force
+          Copy-Item -Path "docs/user_guide" -Destination "$stage/user_guide" -Recurse -Force
+          Copy-Item -Path "sample_data" -Destination "$stage/sample_data" -Recurse -Force
+          Copy-Item -Path "LICENSE" -Destination "$stage/LICENSE" -Force
+          Copy-Item -Path "README.md" -Destination "$stage/README.md" -Force
+          $zipName = "Froggy_Calls_${tag}_windows_x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipName -Force
+          Write-Output "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          Write-Output "RELEASE_ZIP=$zipName" >> $env:GITHUB_ENV
+
+      - name: Upload workflow build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: froggy-calls-windows-release
+          path: ${{ env.RELEASE_ZIP }}
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $zip = $env:RELEASE_ZIP
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag --repo ${{ github.repository }} *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($exists) {
+            gh release upload $tag $zip --clobber --repo ${{ github.repository }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $tag $zip `
+              --repo ${{ github.repository }} `
+              --title "Froggy Calls $tag (Windows Desktop MVP)" `
+              --notes "Offline-first amphibian bioacoustics desktop application for Windows. Extract the zip and run froggy_calls.exe (no coding or Git required). See user_guide/00_QUICKSTART.md to get started."
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+        shell: pwsh

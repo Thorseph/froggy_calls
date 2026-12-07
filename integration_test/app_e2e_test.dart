@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:froggy_calls/core/providers/app_providers.dart';
 import 'package:froggy_calls/core/providers/navigation_providers.dart';
 import 'package:froggy_calls/core/storage/app_storage_paths.dart';
+import 'package:froggy_calls/data/audio_engine/mock_analysis_adapter.dart';
 import 'package:froggy_calls/data/database/app_database.dart';
 import 'package:froggy_calls/data/export/data_export_service.dart';
 import 'package:froggy_calls/main.dart';
@@ -75,6 +76,9 @@ void main() {
       overrides: [
         appStoragePathsProvider.overrideWithValue(storage),
         appDatabaseProvider.overrideWithValue(db),
+        audioAnalysisPortProvider.overrideWithValue(
+          MockAudioAnalysisAdapter(simulatedDelay: Duration.zero),
+        ),
       ],
     );
 
@@ -96,42 +100,40 @@ void main() {
   tearDown(() async {
     container.dispose();
     await db.close();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     if (await tempDir.exists()) {
-      await tempDir.delete(recursive: true);
+      try {
+        await tempDir.delete(recursive: true);
+      } on FileSystemException {
+        // Windows may briefly hold handles on temp files.
+      }
     }
   });
 
+  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+      if (finder.evaluate().isNotEmpty) return;
+    }
+  }
+
   testWidgets('E2E: import -> analyze -> verify/promote -> export -> backup',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 820));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: const FroggyCallsApp(),
       ),
     );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 120)),
-    );
-    await tester.pump();
-
+    await pumpUntilFound(tester, find.text('E2E Wetland Survey'));
     expect(find.text('E2E Wetland Survey'), findsOneWidget);
 
     // Open Workspace and run Mock Analysis.
-    await tester.tap(find.text('Workspace').last);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 220)),
-    );
-    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Workspace').first);
+    await pumpUntilFound(tester, find.text('Run Analysis'));
 
     await tester.tap(find.text('Run Analysis'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 250)),
-    );
-    await tester.pump();
+    await pumpUntilFound(tester, find.text('UNKNOWN_FROG'));
 
     // Verify detections appear in Segment Jump List.
     expect(find.text('UNKNOWN_FROG'), findsOneWidget);
