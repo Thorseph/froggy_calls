@@ -79,10 +79,22 @@ flutter run -d windows
 ```
 
 ### Documentation Map
-*   **`docs/SUBMISSIONS.md`** — How to report bugs, suggest features, submit UAT feedback, or open PRs
-*   **`docs/design/`** — Interactive navigation preview (`froggy_calls_navigation_preview.html`) & Excalidraw wireframes
-*   **`docs/developer/`** — SRS (`01`), Roadmap (`02`), Project Plan (`03`), Navigation (`04`), Use Cases (`05`), QA Plan (`06`), `API_CONTRACT.md`, `SPECIES_PACK_SPEC.md`
-*   **`CHANGELOG.md`** & **`CODE_OF_CONDUCT.md`** — Release history and community standards
+
+> **Planning Documents:** All project planning, architecture, and design documents are located in [`docs/developer/`](docs/developer/) and [`docs/design/`](docs/design/).
+
+*   **[`docs/SUBMISSIONS.md`](docs/SUBMISSIONS.md)** — How to report bugs, suggest features, submit UAT feedback, or open PRs
+*   **[`docs/design/`](docs/design/)** — Planning & UI navigation design files:
+    *   [`docs/design/froggy_calls_navigation_preview.html`](docs/design/froggy_calls_navigation_preview.html) — Interactive navigation diagram preview
+*   **[`docs/developer/`](docs/developer/)** — Core planning documents & technical specifications:
+    *   [`docs/developer/01_requirements.md`](docs/developer/01_requirements.md) — Software Requirements Specification (SRS)
+    *   [`docs/developer/02_project_roadmap.md`](docs/developer/02_project_roadmap.md) — Project Roadmap
+    *   [`docs/developer/03_project_plan.md`](docs/developer/03_project_plan.md) — Project Plan
+    *   [`docs/developer/04_navigation_diagram.md`](docs/developer/04_navigation_diagram.md) — Navigation Diagram
+    *   [`docs/developer/05_use_cases.md`](docs/developer/05_use_cases.md) — Use Cases
+    *   [`docs/developer/06_qa_and_testing.md`](docs/developer/06_qa_and_testing.md) — QA & Testing Plan
+    *   [`docs/developer/API_CONTRACT.md`](docs/developer/API_CONTRACT.md) — Audio Matching API Contract
+    *   [`docs/developer/SPECIES_PACK_SPEC.md`](docs/developer/SPECIES_PACK_SPEC.md) — Species Pack Specification
+*   **[`CHANGELOG.md`](CHANGELOG.md)** & **[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)** — Release history and community standards
 
 ---
 
