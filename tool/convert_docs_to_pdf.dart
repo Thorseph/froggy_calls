@@ -32,7 +32,11 @@ Future<void> main(List<String> args) async {
       .listSync(recursive: true, followLinks: false)
       .whereType<File>()
       .where((f) => f.path.toLowerCase().endsWith('.md'))
-      .toList()
+      .where((f) {
+    final rel = _relativeDisplayPath(targetDir.path, f.path);
+    // Never mutate Flutter's compiled runtime asset bundle under data/.
+    return !rel.startsWith('data/');
+  }).toList()
     ..sort((a, b) => a.path.compareTo(b.path));
 
   if (mdFiles.isEmpty) {
