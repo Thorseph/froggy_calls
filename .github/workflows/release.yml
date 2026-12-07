@@ -64,6 +64,12 @@ jobs:
           Copy-Item -Path "sample_data" -Destination "$stage/sample_data" -Recurse -Force
           Copy-Item -Path "LICENSE" -Destination "$stage/LICENSE" -Force
           Copy-Item -Path "README.md" -Destination "$stage/README.md" -Force
+          dart run tool/convert_docs_to_pdf.dart "$stage"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $remainingMd = Get-ChildItem -Path $stage -Recurse -Filter *.md -File
+          if ($remainingMd.Count -gt 0) {
+            throw "Unexpected .md files remained in release stage: $($remainingMd.FullName -join ', ')"
+          }
           $zipName = "Froggy_Calls_${tag}_windows_x64.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zipName -Force
           Write-Output "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
@@ -85,14 +91,17 @@ jobs:
           gh release view $tag --repo ${{ github.repository }} *> $null
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = 'Stop'
+          $notes = "Offline-first amphibian bioacoustics desktop application for Windows. Extract the zip and run froggy_calls.exe (no coding or Git required). See user_guide/00_QUICKSTART.pdf or README.pdf to get started."
           if ($exists) {
             gh release upload $tag $zip --clobber --repo ${{ github.repository }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --repo ${{ github.repository }} --notes $notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             gh release create $tag $zip `
               --repo ${{ github.repository }} `
               --title "Froggy Calls $tag (Windows Desktop MVP)" `
-              --notes "Offline-first amphibian bioacoustics desktop application for Windows. Extract the zip and run froggy_calls.exe (no coding or Git required). See user_guide/00_QUICKSTART.md to get started."
+              --notes $notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
         shell: pwsh
