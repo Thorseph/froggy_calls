@@ -194,13 +194,7 @@ class UserGuideScreen extends ConsumerWidget {
                         }
                         return SingleChildScrollView(
                           padding: const EdgeInsets.all(24),
-                          child: SelectableText(
-                            snapshot.data!,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(height: 1.55),
-                          ),
+                          child: _MarkdownGuideView(markdown: snapshot.data!),
                         );
                       },
                     ),
@@ -211,6 +205,151 @@ class UserGuideScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MarkdownGuideView extends StatelessWidget {
+  const _MarkdownGuideView({required this.markdown});
+
+  final String markdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lines = markdown.split('\n');
+    final widgets = <Widget>[];
+
+    for (final rawLine in lines) {
+      final line = rawLine.trimRight();
+      final trimmed = line.trim();
+
+      if (trimmed.isEmpty) {
+        widgets.add(const SizedBox(height: 6));
+        continue;
+      }
+      if (trimmed == '---') {
+        widgets.add(const Divider(height: 20));
+        continue;
+      }
+      if (trimmed.startsWith('# ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              trimmed.substring(2),
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF14532D),
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+      if (trimmed.startsWith('## ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Text(
+              trimmed.substring(3),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+      if (trimmed.startsWith('> ')) {
+        widgets.add(
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(vertical: 6),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(8),
+              border: Border(
+                left: BorderSide(color: theme.colorScheme.primary, width: 4),
+              ),
+            ),
+            child: _richInlineText(context, trimmed.substring(2)),
+          ),
+        );
+        continue;
+      }
+      if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+        final indent = line.startsWith('  ') ? 28.0 : 12.0;
+        widgets.add(
+          Padding(
+            padding: EdgeInsets.only(left: indent, bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('•  ',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                Expanded(child: _richInlineText(context, trimmed.substring(2))),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _richInlineText(context, trimmed),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: widgets,
+    );
+  }
+
+  Widget _richInlineText(BuildContext context, String text) {
+    final baseStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+          height: 1.5,
+        );
+    final spans = <InlineSpan>[];
+    final tokenPattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
+    var cursor = 0;
+
+    for (final match in tokenPattern.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      if (match.group(1) != null) {
+        spans.add(
+          TextSpan(
+            text: match.group(1)!.replaceAll('`', ''),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        );
+      } else if (match.group(2) != null) {
+        spans.add(
+          TextSpan(
+            text: match.group(2),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.primary,
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+            ),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+
+    return Text.rich(
+      TextSpan(style: baseStyle, children: spans),
     );
   }
 }

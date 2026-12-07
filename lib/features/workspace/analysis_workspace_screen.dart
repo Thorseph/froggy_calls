@@ -486,7 +486,10 @@ class _AnalysisWorkspaceScreenState
                 const SizedBox(width: 8),
                 Text(
                   '${_fmtDur(playback.position)} / ${_fmtDur(playback.duration)}',
-                  style: const TextStyle(fontFamily: 'monospace'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
                 const SizedBox(width: 12),
                 DropdownButton<double>(

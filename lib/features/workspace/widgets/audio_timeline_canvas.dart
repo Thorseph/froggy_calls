@@ -253,8 +253,9 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
         text: TextSpan(
           text: label,
           style: const TextStyle(
+            fontFamily: 'Roboto',
             color: Colors.white,
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -289,8 +290,10 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
         text: TextSpan(
           text: '${khz}kHz',
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.65),
+            fontFamily: 'Roboto',
+            color: Colors.white.withValues(alpha: 0.78),
             fontSize: 10,
+            fontWeight: FontWeight.w500,
           ),
         ),
         textDirection: TextDirection.ltr,
