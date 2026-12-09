@@ -40,6 +40,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/icons/froggy_icon.png
     - assets/templates/species_template.csv
     - docs/user_guide/00_QUICKSTART.md
     - docs/user_guide/01_AUDIO_PREP.md

@@ -172,20 +172,25 @@ class DesktopShellScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: const Color(0xFF14532D),
         foregroundColor: Colors.white,
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.waves, size: 22),
-              SizedBox(width: 10),
-              Text(
+              Image.asset(
+                'assets/icons/froggy_icon.png',
+                width: 26,
+                height: 26,
+                filterQuality: FilterQuality.high,
+              ),
+              const SizedBox(width: 10),
+              const Text(
                 'Froggy Calls',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
               ),
-              SizedBox(width: 8),
-              Text(
+              const SizedBox(width: 8),
+              const Text(
                 'v1.0.0',
                 style: TextStyle(fontSize: 12, color: Color(0xFFBBF7D0)),
               ),
