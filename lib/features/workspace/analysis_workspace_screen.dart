@@ -883,60 +883,72 @@ class _AnalysisWorkspaceScreenState
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 6,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton.filled(
-                  tooltip: 'Play / Pause (Space)',
-                  onPressed: () => ref
-                      .read(audioPlaybackProvider.notifier)
-                      .togglePlayPause(),
-                  icon: Icon(
-                    playback.isPlaying ? Icons.pause : Icons.play_arrow,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton.filled(
+                            tooltip: 'Play / Pause (Space)',
+                            onPressed: () => ref
+                                .read(audioPlaybackProvider.notifier)
+                                .togglePlayPause(),
+                            icon: Icon(
+                              playback.isPlaying
+                                  ? Icons.pause
+                                  : Icons.play_arrow,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${_fmtDurMs(playback.position)} / ${_fmtDurMs(playback.duration)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          DropdownButton<double>(
+                            value: playback.speed,
+                            items: const [
+                              DropdownMenuItem(value: 0.5, child: Text('0.5x')),
+                              DropdownMenuItem(value: 1.0, child: Text('1.0x')),
+                              DropdownMenuItem(value: 1.5, child: Text('1.5x')),
+                              DropdownMenuItem(value: 2.0, child: Text('2.0x')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) {
+                                ref
+                                    .read(audioPlaybackProvider.notifier)
+                                    .setSpeed(v);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  '${_fmtDurMs(playback.position)} / ${_fmtDurMs(playback.duration)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                const SizedBox(width: 12),
+                const SizedBox(
+                  width: 34,
+                  child: Text(
+                    'Time',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
-                const SizedBox(width: 10),
-                DropdownButton<double>(
-                  value: playback.speed,
-                  items: const [
-                    DropdownMenuItem(value: 0.5, child: Text('0.5x')),
-                    DropdownMenuItem(value: 1.0, child: Text('1.0x')),
-                    DropdownMenuItem(value: 1.5, child: Text('1.5x')),
-                    DropdownMenuItem(value: 2.0, child: Text('2.0x')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      ref.read(audioPlaybackProvider.notifier).setSpeed(v);
-                    }
-                  },
-                ),
-              ],
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Time',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                ),
-                const SizedBox(width: 4),
                 const Icon(Icons.zoom_out, size: 16),
                 SizedBox(
-                  width: 135,
+                  width: 120,
                   child: Slider(
                     value: currentIdx.toDouble(),
                     min: 0,
@@ -947,28 +959,44 @@ class _AnalysisWorkspaceScreenState
                   ),
                 ),
                 const Icon(Icons.zoom_in, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  '$zoomLabel ($spanLabel)',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 106,
+                  child: Text(
+                    '$zoomLabel ($spanLabel)',
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
             ),
             Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Freq',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                Expanded(
+                  child: Text(
+                    'Scroll waveform: Time zoom • Scroll spectrogram: Freq zoom • Space: Play/Pause',
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 12),
+                const SizedBox(
+                  width: 34,
+                  child: Text(
+                    'Freq',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                  ),
+                ),
                 const Icon(Icons.zoom_out, size: 16),
                 SizedBox(
-                  width: 115,
+                  width: 120,
                   child: Slider(
                     value: freqIdx.toDouble(),
                     min: 0,
@@ -979,22 +1007,21 @@ class _AnalysisWorkspaceScreenState
                   ),
                 ),
                 const Icon(Icons.zoom_in, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  '$freqZoomLabel ($freqBandLabel)',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 106,
+                  child: Text(
+                    '$freqZoomLabel ($freqBandLabel)',
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
-            ),
-            Text(
-              'Scroll waveform: Time zoom • Scroll spectrogram: Freq zoom • Space: Play/Pause',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
             ),
           ],
         ),
