@@ -202,3 +202,49 @@ class AppSettings extends Table {
   @override
   Set<Column<Object>> get primaryKey => {key};
 }
+
+/// Per-species curated audio sample library (`v1.1` / schema v2).
+///
+/// Stores multiple manual/clipped audio snippets assigned to a frog species,
+/// with [isFeatured] marking the primary playable snippet on the species card.
+class SpeciesAudioSamples extends Table {
+  TextColumn get sampleUuid => text()();
+
+  TextColumn get speciesUuid => text().references(
+        SpeciesProfiles,
+        #speciesUuid,
+        onDelete: KeyAction.cascade,
+      )();
+
+  TextColumn get sourceRecordingUuid => text().nullable()();
+
+  TextColumn get sourceDetectionUuid => text().nullable()();
+
+  /// Relative path inside `%LOCALAPPDATA%\FroggyCalls\media\`.
+  TextColumn get audioRelPath => text()();
+
+  TextColumn get label => text()();
+
+  IntColumn get startMs => integer().nullable()();
+
+  IntColumn get endMs => integer().nullable()();
+
+  IntColumn get durationMs => integer().nullable()();
+
+  RealColumn get minFreqHz => real().nullable()();
+
+  RealColumn get maxFreqHz => real().nullable()();
+
+  /// Marks the featured playable snippet for this frog species.
+  BoolColumn get isFeatured => boolean().withDefault(const Constant(false))();
+
+  TextColumn get notes => text().nullable()();
+
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('local_only'))();
+
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sampleUuid};
+}

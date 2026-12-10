@@ -70,9 +70,13 @@ class SpectrogramEngine {
     final totalDurationSec = (metadata.durationMs ?? 30000) / 1000.0;
     final clampedStart = windowStartSec.clamp(0.0, totalDurationSec);
     final rawEnd = windowEndSec ?? totalDurationSec;
+    final minWindowSec = math.min(totalDurationSec, 0.02);
     final clampedEnd = rawEnd <= clampedStart
-        ? math.min(totalDurationSec, clampedStart + 1.0)
-        : math.min(totalDurationSec, rawEnd);
+        ? math.min(totalDurationSec, clampedStart + minWindowSec)
+        : math.min(
+            totalDurationSec,
+            math.max(clampedStart + minWindowSec, rawEnd),
+          );
 
     final cfg = _SpectrogramConfig(
       fftSize: fftSize,
@@ -114,7 +118,7 @@ class SpectrogramEngine {
       // a native PCM transcoder isn't invoked.
       final synthetic = _synthesizePreviewSamples(
         sampleRateHz: metadata.sampleRateHz ?? 22050,
-        durationSec: math.min(6.0, math.max(1.0, clampedEnd - clampedStart)),
+        durationSec: math.min(6.0, math.max(0.05, clampedEnd - clampedStart)),
       );
       return _computeFromMonoSamples(
         samples: synthetic,
@@ -350,22 +354,30 @@ SpectrogramData _computeFromMonoSamples({
 
   final nyquist = sampleRateHz / 2.0;
   final effectiveMaxFreq = math.min(cfg.displayMaxFreqHz, nyquist);
-  final halfBins = cfg.fftSize ~/ 2;
+
+  // Adapt FFT window size for tight millisecond zoom windows so short clips
+  // still yield crisp horizontal time resolution.
+  var effectiveFftSize = cfg.fftSize;
+  while (effectiveFftSize > 128 && samples.length < effectiveFftSize * 2) {
+    effectiveFftSize ~/= 2;
+  }
+
+  final halfBins = effectiveFftSize ~/ 2;
   final maxBin =
       ((effectiveMaxFreq / nyquist) * halfBins).round().clamp(8, halfBins);
 
-  if (samples.length < cfg.fftSize) {
-    final padded = Float64List(cfg.fftSize);
+  if (samples.length < effectiveFftSize) {
+    final padded = Float64List(effectiveFftSize);
     padded.setAll(0, samples);
     samples = padded;
   }
 
   final rawFrames = <Float32List>[];
-  final stft = STFT(cfg.fftSize, Window.hanning(cfg.fftSize));
-  final stride = math.max(
-    cfg.fftSize ~/ 4,
-    (samples.length / cfg.maxDisplayColumns).floor(),
-  );
+  final stft = STFT(effectiveFftSize, Window.hanning(effectiveFftSize));
+  final targetStride =
+      ((samples.length - effectiveFftSize) / cfg.maxDisplayColumns).floor();
+  final minStride = math.max(4, effectiveFftSize ~/ 16);
+  final stride = math.max(minStride, targetStride);
 
   stft.run(samples, (Float64x2List freq) {
     final mags = freq.discardConjugates().magnitudes();

@@ -248,6 +248,16 @@ class _SpeciesEditorDialogState extends ConsumerState<SpeciesEditorDialog> {
         referencePhotoRelPath: _photoRelPath,
         referenceAudioRelPath: _audioRelPath,
       );
+      if (_audioRelPath != null && _audioRelPath!.trim().isNotEmpty) {
+        await repo.addAudioSample(
+          speciesUuid: createdId,
+          audioRelPath: _audioRelPath!.trim(),
+          label: 'Exemplar Call',
+          minFreqHz: minHz,
+          maxFreqHz: maxHz,
+          isFeatured: true,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(createdId);
     } catch (e) {
@@ -339,6 +349,7 @@ class _SpeciesEditorDialogState extends ConsumerState<SpeciesEditorDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _sciController,
+                        style: const TextStyle(fontStyle: FontStyle.italic),
                         decoration: const InputDecoration(
                           labelText: 'Scientific Name (Binomial) *',
                           hintText: 'e.g., Dryophytes versicolor',

@@ -66,6 +66,25 @@ class MediaStore {
     return relPath;
   }
 
+  /// Copies a local audio sample into
+  /// `media/reference_audio/<speciesUuid>_<sampleUuid>.<ext>` so a species
+  /// can build a multi-clip audio library without overwriting previous clips.
+  Future<String> importSpeciesAudioSample(
+    File sourceFile, {
+    required String speciesUuid,
+    required String sampleUuid,
+  }) async {
+    final ext = _validatedExtension(
+      sourceFile.path,
+      allowed: kSupportedReferenceAudioExtensions,
+      mediaKind: 'reference audio',
+    );
+    final relPath =
+        'reference_audio/${_sanitizeId(speciesUuid)}_${_sanitizeId(sampleUuid)}.$ext';
+    await _copyToRelativePath(sourceFile, relPath);
+    return relPath;
+  }
+
   /// Writes raw media bytes (for example from a `.frogpack.zip` archive or a
   /// clipped audio segment) to a validated relative path inside `media/`.
   Future<File> saveMediaBytes({

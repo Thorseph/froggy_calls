@@ -319,6 +319,25 @@ class SpeciesRepository {
         ),
       );
 
+      if (referenceAudioRelPath != null &&
+          referenceAudioRelPath.trim().isNotEmpty) {
+        await addAudioSample(
+          speciesUuid: newSpeciesUuid,
+          audioRelPath: referenceAudioRelPath.trim(),
+          label:
+              'Promoted call (${(detection.startMs / 1000.0).toStringAsFixed(2)}s'
+              ' – ${(detection.endMs / 1000.0).toStringAsFixed(2)}s)',
+          sourceRecordingUuid: detection.recordingUuid,
+          sourceDetectionUuid: detection.detectionUuid,
+          startMs: detection.startMs,
+          endMs: detection.endMs,
+          durationMs: (detection.endMs - detection.startMs).clamp(0, 1 << 30),
+          minFreqHz: overrideMinFreqHz ?? detection.minFreqHz,
+          maxFreqHz: overrideMaxFreqHz ?? detection.maxFreqHz,
+          isFeatured: true,
+        );
+      }
+
       return newSpeciesUuid;
     });
   }
@@ -453,6 +472,180 @@ class SpeciesRepository {
     return (_db.select(_db.speciesPackImports)
           ..orderBy([(t) => OrderingTerm.desc(t.importedAt)]))
         .watch();
+  }
+
+  /// Watches all audio samples assigned to [speciesUuid], featured first.
+  Stream<List<SpeciesAudioSample>> watchAudioSamplesForSpecies(
+    String speciesUuid,
+  ) {
+    return (_db.select(_db.speciesAudioSamples)
+          ..where((t) => t.speciesUuid.equals(speciesUuid))
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.isFeatured),
+            (t) => OrderingTerm.desc(t.createdAt),
+          ]))
+        .watch();
+  }
+
+  Future<List<SpeciesAudioSample>> getAudioSamplesForSpecies(
+    String speciesUuid,
+  ) {
+    return (_db.select(_db.speciesAudioSamples)
+          ..where((t) => t.speciesUuid.equals(speciesUuid))
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.isFeatured),
+            (t) => OrderingTerm.desc(t.createdAt),
+          ]))
+        .get();
+  }
+
+  /// Adds an audio clip to [speciesUuid]'s audio library.
+  ///
+  /// When [isFeatured] is `true`—or when this is the first audio sample for
+  /// a species with no featured snippet yet—it becomes the featured playable
+  /// snippet and syncs [SpeciesProfiles.referenceAudioRelPath].
+  Future<String> addAudioSample({
+    String? sampleUuid,
+    required String speciesUuid,
+    required String audioRelPath,
+    required String label,
+    String? sourceRecordingUuid,
+    String? sourceDetectionUuid,
+    int? startMs,
+    int? endMs,
+    int? durationMs,
+    double? minFreqHz,
+    double? maxFreqHz,
+    bool isFeatured = false,
+    String? notes,
+  }) {
+    return _db.transaction(() async {
+      final id = (sampleUuid != null && sampleUuid.trim().isNotEmpty)
+          ? sampleUuid.trim()
+          : _uuid.v4();
+      final existing = await getAudioSamplesForSpecies(speciesUuid);
+      final shouldFeature =
+          isFeatured || !existing.any((sample) => sample.isFeatured);
+      final now = DateTime.now().toUtc();
+
+      if (shouldFeature) {
+        await (_db.update(_db.speciesAudioSamples)
+              ..where((t) => t.speciesUuid.equals(speciesUuid)))
+            .write(
+                const SpeciesAudioSamplesCompanion(isFeatured: Value(false)));
+      }
+
+      await _db.into(_db.speciesAudioSamples).insert(
+            SpeciesAudioSamplesCompanion.insert(
+              sampleUuid: id,
+              speciesUuid: speciesUuid,
+              sourceRecordingUuid: Value(sourceRecordingUuid),
+              sourceDetectionUuid: Value(sourceDetectionUuid),
+              audioRelPath: audioRelPath.trim(),
+              label: label.trim(),
+              startMs: Value(startMs),
+              endMs: Value(endMs),
+              durationMs: Value(durationMs),
+              minFreqHz: Value(minFreqHz),
+              maxFreqHz: Value(maxFreqHz),
+              isFeatured: Value(shouldFeature),
+              notes: Value(notes?.trim()),
+              createdAt: Value(now),
+            ),
+          );
+
+      if (shouldFeature) {
+        await (_db.update(_db.speciesProfiles)
+              ..where((t) => t.speciesUuid.equals(speciesUuid)))
+            .write(
+          SpeciesProfilesCompanion(
+            referenceAudioRelPath: Value(audioRelPath.trim()),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      return id;
+    });
+  }
+
+  /// Marks [sampleUuid] as the featured playable snippet for [speciesUuid].
+  Future<void> setFeaturedAudioSample({
+    required String speciesUuid,
+    required String sampleUuid,
+  }) {
+    return _db.transaction(() async {
+      final target = await (_db.select(_db.speciesAudioSamples)
+            ..where(
+              (t) =>
+                  t.sampleUuid.equals(sampleUuid) &
+                  t.speciesUuid.equals(speciesUuid),
+            ))
+          .getSingleOrNull();
+      if (target == null) return;
+
+      final now = DateTime.now().toUtc();
+      await (_db.update(_db.speciesAudioSamples)
+            ..where((t) => t.speciesUuid.equals(speciesUuid)))
+          .write(const SpeciesAudioSamplesCompanion(isFeatured: Value(false)));
+
+      await (_db.update(_db.speciesAudioSamples)
+            ..where((t) => t.sampleUuid.equals(sampleUuid)))
+          .write(const SpeciesAudioSamplesCompanion(isFeatured: Value(true)));
+
+      await (_db.update(_db.speciesProfiles)
+            ..where((t) => t.speciesUuid.equals(speciesUuid)))
+          .write(
+        SpeciesProfilesCompanion(
+          referenceAudioRelPath: Value(target.audioRelPath),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  /// Removes a sample from a species' audio library and reassigns the featured
+  /// snippet if the deleted clip was featured.
+  Future<void> deleteAudioSample(String sampleUuid) {
+    return _db.transaction(() async {
+      final target = await (_db.select(_db.speciesAudioSamples)
+            ..where((t) => t.sampleUuid.equals(sampleUuid)))
+          .getSingleOrNull();
+      if (target == null) return;
+
+      await (_db.delete(_db.speciesAudioSamples)
+            ..where((t) => t.sampleUuid.equals(sampleUuid)))
+          .go();
+
+      if (target.isFeatured) {
+        final remaining = await getAudioSamplesForSpecies(target.speciesUuid);
+        final now = DateTime.now().toUtc();
+        if (remaining.isNotEmpty) {
+          final next = remaining.first;
+          await (_db.update(_db.speciesAudioSamples)
+                ..where((t) => t.sampleUuid.equals(next.sampleUuid)))
+              .write(
+                  const SpeciesAudioSamplesCompanion(isFeatured: Value(true)));
+          await (_db.update(_db.speciesProfiles)
+                ..where((t) => t.speciesUuid.equals(target.speciesUuid)))
+              .write(
+            SpeciesProfilesCompanion(
+              referenceAudioRelPath: Value(next.audioRelPath),
+              updatedAt: Value(now),
+            ),
+          );
+        } else {
+          await (_db.update(_db.speciesProfiles)
+                ..where((t) => t.speciesUuid.equals(target.speciesUuid)))
+              .write(
+            SpeciesProfilesCompanion(
+              referenceAudioRelPath: const Value(null),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+    });
   }
 
   Value<String?> _fillIfEmpty(String? existing, String? incoming) {

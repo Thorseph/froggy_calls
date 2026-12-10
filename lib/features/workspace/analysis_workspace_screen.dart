@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -28,6 +30,8 @@ class AnalysisWorkspaceScreen extends ConsumerStatefulWidget {
 
 class _AnalysisWorkspaceScreenState
     extends ConsumerState<AnalysisWorkspaceScreen> {
+  static const double _minWindowSpanSec = 0.05; // 50 ms millisecond zoom floor
+
   String? _loadedRecordingUuid;
   InspectedAudioMetadata? _inspectedMeta;
   SpectrogramData? _spectrogram;
@@ -36,10 +40,42 @@ class _AnalysisWorkspaceScreenState
   String? _audioError;
   AnalysisPortException? _analysisError;
 
-  double _zoomFactor = 1.0;
+  int _zoomStepIndex = 0;
   double _panFraction = 0.0;
+  TimelineInteractionMode _interactionMode = TimelineInteractionMode.scrub;
   String _segmentFilter = 'all';
   String? _selectedDetectionUuid;
+
+  double get _totalSec =>
+      ((_inspectedMeta?.durationMs ?? 30000) / 1000.0).clamp(0.05, 1e6);
+
+  /// Stepped power-of-2 zoom levels extending down into millisecond windows.
+  List<double> get _zoomSteps {
+    final maxZoom = math.max(8.0, (_totalSec / _minWindowSpanSec));
+    final steps = <double>[1.0];
+    var z = 2.0;
+    while (z < maxZoom) {
+      steps.add(z);
+      z *= 2.0;
+    }
+    if (steps.last < maxZoom) {
+      steps.add(maxZoom);
+    }
+    return steps;
+  }
+
+  double get _zoomFactor {
+    final steps = _zoomSteps;
+    return steps[_zoomStepIndex.clamp(0, steps.length - 1)];
+  }
+
+  double get _currentWindowSpanSec {
+    final total = _totalSec;
+    return (total / _zoomFactor).clamp(
+      math.min(_minWindowSpanSec, total),
+      total,
+    );
+  }
 
   Future<void> _loadRecordingAudio(AudioRecording recording) async {
     _loadedRecordingUuid = recording.recordingUuid;
@@ -48,6 +84,8 @@ class _AnalysisWorkspaceScreenState
       _audioError = null;
       _analysisError = null;
       _spectrogram = null;
+      _zoomStepIndex = 0;
+      _panFraction = 0.0;
     });
 
     try {
@@ -74,11 +112,16 @@ class _AnalysisWorkspaceScreenState
   Future<void> _recomputeSpectrogramWindow() async {
     final meta = _inspectedMeta;
     if (meta == null) return;
-    final totalSec = ((meta.durationMs ?? 30000) / 1000.0).clamp(1.0, 1e6);
-    final windowSpan = (totalSec / _zoomFactor).clamp(1.0, totalSec);
+    final totalSec = _totalSec;
+    final windowSpan = _currentWindowSpanSec;
     final maxStart = (totalSec - windowSpan).clamp(0.0, totalSec);
     final startSec = (_panFraction * maxStart).clamp(0.0, maxStart);
-    final endSec = (startSec + windowSpan).clamp(startSec + 0.5, totalSec);
+    final endSec = (startSec + windowSpan)
+        .clamp(
+          math.min(totalSec, startSec + 0.02),
+          totalSec,
+        )
+        .toDouble();
 
     final spec = await ref.read(spectrogramEngineProvider).computeForFileWindow(
           metadata: meta,
@@ -87,6 +130,54 @@ class _AnalysisWorkspaceScreenState
         );
     if (!mounted) return;
     setState(() => _spectrogram = spec);
+  }
+
+  void _setZoomStep(int nextIndex, {double anchorFraction = 0.5}) {
+    final steps = _zoomSteps;
+    final clampedIdx = nextIndex.clamp(0, steps.length - 1);
+    if (clampedIdx == _zoomStepIndex) return;
+
+    final total = _totalSec;
+    final oldSpan = _currentWindowSpanSec;
+    final oldMaxStart = (total - oldSpan).clamp(0.0, total);
+    final oldStart = _panFraction * oldMaxStart;
+    final anchorSec = oldStart + anchorFraction * oldSpan;
+
+    final newZoom = steps[clampedIdx];
+    final newSpan =
+        (total / newZoom).clamp(math.min(_minWindowSpanSec, total), total);
+    final newMaxStart = (total - newSpan).clamp(0.0, total);
+    final newStart =
+        (anchorSec - anchorFraction * newSpan).clamp(0.0, newMaxStart);
+
+    setState(() {
+      _zoomStepIndex = clampedIdx;
+      _panFraction =
+          newMaxStart > 0 ? (newStart / newMaxStart).clamp(0.0, 1.0) : 0.0;
+    });
+    _recomputeSpectrogramWindow();
+  }
+
+  void _panByFractionDelta(double deltaWindowFrac) {
+    final total = _totalSec;
+    final span = _currentWindowSpanSec;
+    final maxStart = (total - span).clamp(0.0, total);
+    if (maxStart <= 0) return;
+
+    final curStart = _panFraction * maxStart;
+    final nextStart = (curStart + deltaWindowFrac * span).clamp(0.0, maxStart);
+    setState(() => _panFraction = (nextStart / maxStart).clamp(0.0, 1.0));
+    _recomputeSpectrogramWindow();
+  }
+
+  void _centerViewportOnSec(double targetSec) {
+    final total = _totalSec;
+    final span = _currentWindowSpanSec;
+    final maxStart = (total - span).clamp(0.0, total);
+    if (maxStart <= 0) return;
+    final nextStart = (targetSec - span / 2).clamp(0.0, maxStart);
+    setState(() => _panFraction = (nextStart / maxStart).clamp(0.0, 1.0));
+    _recomputeSpectrogramWindow();
   }
 
   Future<void> _runAnalysis(AudioRecording recording) async {
@@ -109,8 +200,19 @@ class _AnalysisWorkspaceScreenState
         final firstMissing = summary.uncatalogedKnownSpeciesNames.first;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Detected "$firstMissing" which is not in your local catalog yet.',
+            content: Text.rich(
+              TextSpan(
+                text: 'Detected "',
+                children: [
+                  TextSpan(
+                    text: firstMissing,
+                    style: const TextStyle(fontStyle: FontStyle.italic),
+                  ),
+                  const TextSpan(
+                    text: '" which is not in your local catalog yet.',
+                  ),
+                ],
+              ),
             ),
             action: SnackBarAction(
               label: 'Add Species',
@@ -142,40 +244,83 @@ class _AnalysisWorkspaceScreenState
     }
   }
 
+  Future<String?> _clipWavForDetection(Detection detection) async {
+    if (_inspectedMeta == null || _inspectedMeta!.fileFormat != 'wav') {
+      return null;
+    }
+    try {
+      final storage = ref.read(appStoragePathsProvider);
+      final rel = 'reference_audio/clip_${detection.detectionUuid}.wav';
+      final outFile = storage.resolveSafeMediaPath(rel);
+      await ref.read(spectrogramEngineProvider).clipWavSegment(
+            metadata: _inspectedMeta!,
+            startMs: detection.startMs,
+            endMs: detection.endMs,
+            destinationFile: outFile,
+          );
+      return p.posix
+          .join('reference_audio', 'clip_${detection.detectionUuid}.wav');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _openVerifyModal(
     Detection detection,
     AudioRecording recording,
-    List<SpeciesProfile> speciesCatalog,
-  ) async {
+    List<SpeciesProfile> speciesCatalog, {
+    bool isNewlyCreatedManual = false,
+  }) async {
     setState(() => _selectedDetectionUuid = detection.detectionUuid);
-    String? clippedRelPath;
-
-    // Best-effort WAV segment clipping so Promote-from-Unknown has exemplar audio.
-    if (_inspectedMeta != null && _inspectedMeta!.fileFormat == 'wav') {
-      try {
-        final storage = ref.read(appStoragePathsProvider);
-        final rel = 'reference_audio/clip_${detection.detectionUuid}.wav';
-        final outFile = storage.resolveSafeMediaPath(rel);
-        await ref.read(spectrogramEngineProvider).clipWavSegment(
-              metadata: _inspectedMeta!,
-              startMs: detection.startMs,
-              endMs: detection.endMs,
-              destinationFile: outFile,
-            );
-        clippedRelPath = p.posix
-            .join('reference_audio', 'clip_${detection.detectionUuid}.wav');
-      } catch (_) {}
-    }
+    final clippedRelPath = await _clipWavForDetection(detection);
 
     if (!mounted) return;
-    await showDialog<bool>(
+    final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => VerifyDetectionDialog(
         detection: detection,
         recording: recording,
         speciesCatalog: speciesCatalog,
         clippedExemplarRelPath: clippedRelPath,
+        isNewlyCreatedManual: isNewlyCreatedManual,
       ),
+    );
+
+    if (isNewlyCreatedManual && saved != true) {
+      await ref
+          .read(recordingRepositoryProvider)
+          .deleteDetection(detection.detectionUuid);
+      if (mounted) {
+        setState(() => _selectedDetectionUuid = null);
+      }
+    }
+  }
+
+  Future<void> _handleManualRegionSelected(
+    ManualRegionSelection selection,
+    AudioRecording recording,
+    List<SpeciesProfile> speciesCatalog,
+  ) async {
+    final recRepo = ref.read(recordingRepositoryProvider);
+    final id = await recRepo.addDetection(
+      recordingUuid: recording.recordingUuid,
+      labelStatus: 'unknown_frog',
+      startMs: selection.startMs,
+      endMs: selection.endMs,
+      minFreqHz: selection.minFreqHz,
+      maxFreqHz: selection.maxFreqHz,
+      sourceEngine: 'manual',
+    );
+    final all =
+        await recRepo.getDetectionsForRecording(recording.recordingUuid);
+    final created = all.where((d) => d.detectionUuid == id).firstOrNull;
+    if (created == null || !mounted) return;
+
+    await _openVerifyModal(
+      created,
+      recording,
+      speciesCatalog,
+      isNewlyCreatedManual: true,
     );
   }
 
@@ -194,7 +339,8 @@ class _AnalysisWorkspaceScreenState
             const Icon(Icons.graphic_eq, size: 48),
             const SizedBox(height: 12),
             const Text(
-                'Select a recording from the Library to inspect its waveform and spectrogram.'),
+              'Select a recording from the Library to inspect its waveform and spectrogram.',
+            ),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: () => ref.read(selectedNavTabProvider.notifier).state =
@@ -254,62 +400,113 @@ class _AnalysisWorkspaceScreenState
                     ? speciesById[selectedDet!.speciesUuid]
                     : null;
 
-                return Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildToolbar(context, recording, playback),
-                      if (_analysisError != null) ...[
-                        const SizedBox(height: 8),
-                        _buildAnalysisErrorBanner(context, _analysisError!),
-                      ],
-                      if (recording.analysisStatus != 'unreviewed' &&
-                          detections.isEmpty &&
-                          !_isAnalyzing) ...[
-                        const SizedBox(height: 8),
-                        _buildZeroDetectionBanner(context),
-                      ],
-                      const SizedBox(height: 10),
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: _buildCanvasArea(
-                                      detections: filteredDetections,
-                                      speciesNames: speciesNames,
-                                      playheadSec:
-                                          playback.position.inMilliseconds /
-                                              1000.0,
-                                      recording: recording,
-                                      speciesCatalog: speciesList,
+                final playheadSec = playback.position.inMilliseconds / 1000.0;
+
+                return Focus(
+                  autofocus: true,
+                  onKeyEvent: (node, event) {
+                    if (event is KeyDownEvent &&
+                        event.logicalKey == LogicalKeyboardKey.space) {
+                      final primary = FocusManager.instance.primaryFocus;
+                      final isEditingText =
+                          primary?.context?.widget is EditableText ||
+                              primary?.context?.findAncestorWidgetOfExactType<
+                                      TextField>() !=
+                                  null;
+                      if (!isEditingText) {
+                        ref
+                            .read(audioPlaybackProvider.notifier)
+                            .togglePlayPause();
+                        return KeyEventResult.handled;
+                      }
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildToolbar(context, recording, playback),
+                        if (_analysisError != null) ...[
+                          const SizedBox(height: 8),
+                          _buildAnalysisErrorBanner(context, _analysisError!),
+                        ],
+                        if (recording.analysisStatus != 'unreviewed' &&
+                            detections.isEmpty &&
+                            !_isAnalyzing) ...[
+                          const SizedBox(height: 8),
+                          _buildZeroDetectionBanner(context),
+                        ],
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: _buildCanvasArea(
+                                        detections: filteredDetections,
+                                        speciesNames: speciesNames,
+                                        playheadSec: playheadSec,
+                                        recording: recording,
+                                        speciesCatalog: speciesList,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _buildTransportAndZoomBar(playback),
-                                ],
+                                    const SizedBox(height: 6),
+                                    _TimelineOverviewBar(
+                                      totalSec: _totalSec,
+                                      windowStartSec:
+                                          _spectrogram?.startSec ?? 0.0,
+                                      windowEndSec:
+                                          _spectrogram?.endSec ?? _totalSec,
+                                      playheadSec: playheadSec,
+                                      detections: filteredDetections,
+                                      isZoomed: _zoomFactor > 1.0,
+                                      onSeekSec: (sec) {
+                                        ref
+                                            .read(
+                                                audioPlaybackProvider.notifier)
+                                            .seek(Duration(
+                                                milliseconds:
+                                                    (sec * 1000).round()));
+                                      },
+                                      onPanToStartSec: (newStart) {
+                                        final maxStart =
+                                            (_totalSec - _currentWindowSpanSec)
+                                                .clamp(0.0, _totalSec);
+                                        if (maxStart <= 0) return;
+                                        setState(() {
+                                          _panFraction = (newStart / maxStart)
+                                              .clamp(0.0, 1.0);
+                                        });
+                                        _recomputeSpectrogramWindow();
+                                      },
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _buildTransportAndZoomBar(playback),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 14),
-                            SizedBox(
-                              width: 340,
-                              child: _buildRightSidebar(
-                                context: context,
-                                recording: recording,
-                                filteredDetections: filteredDetections,
-                                speciesNames: speciesNames,
-                                speciesCatalog: speciesList,
-                                selectedSpecies: selectedSpecies,
+                              const SizedBox(width: 14),
+                              SizedBox(
+                                width: 340,
+                                child: _buildRightSidebar(
+                                  context: context,
+                                  recording: recording,
+                                  filteredDetections: filteredDetections,
+                                  speciesNames: speciesNames,
+                                  speciesCatalog: speciesList,
+                                  selectedSpecies: selectedSpecies,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },
@@ -349,7 +546,25 @@ class _AnalysisWorkspaceScreenState
         ),
         Wrap(
           spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            SegmentedButton<TimelineInteractionMode>(
+              segments: const [
+                ButtonSegment(
+                  value: TimelineInteractionMode.scrub,
+                  icon: Icon(Icons.touch_app_outlined, size: 16),
+                  label: Text('Scrub'),
+                ),
+                ButtonSegment(
+                  value: TimelineInteractionMode.selectRegion,
+                  icon: Icon(Icons.crop_free, size: 16),
+                  label: Text('Select Call'),
+                ),
+              ],
+              selected: {_interactionMode},
+              onSelectionChanged: (s) =>
+                  setState(() => _interactionMode = s.first),
+            ),
             OutlinedButton.icon(
               onPressed: () => showDialog<String>(
                 context: context,
@@ -417,8 +632,11 @@ class _AnalysisWorkspaceScreenState
         children: [
           Icon(Icons.info_outline, size: 18),
           SizedBox(width: 8),
-          Text(
-              'No frog calls detected in this recording. You can still inspect the spectrogram manually.'),
+          Expanded(
+            child: Text(
+              'No automatic frog calls detected. Switch to Select Call (or hold Shift+Drag) to label calls manually.',
+            ),
+          ),
         ],
       ),
     );
@@ -449,6 +667,7 @@ class _AnalysisWorkspaceScreenState
         speciesNamesByUuid: speciesNames,
         playheadSec: playheadSec,
         selectedDetectionUuid: _selectedDetectionUuid,
+        interactionMode: _interactionMode,
         onSeekSec: (sec) {
           ref
               .read(audioPlaybackProvider.notifier)
@@ -456,26 +675,47 @@ class _AnalysisWorkspaceScreenState
         },
         onSelectDetection: (det) =>
             _openVerifyModal(det, recording, speciesCatalog),
+        onRegionSelected: (sel) =>
+            _handleManualRegionSelected(sel, recording, speciesCatalog),
+        onWheelZoom: (deltaY, anchorFrac) {
+          final stepDelta = deltaY < 0 ? 1 : -1;
+          _setZoomStep(_zoomStepIndex + stepDelta, anchorFraction: anchorFrac);
+        },
+        onWheelPan: (delta) {
+          _panByFractionDelta(delta > 0 ? 0.15 : -0.15);
+        },
       ),
     );
   }
 
   Widget _buildTransportAndZoomBar(PlaybackSnapshot playback) {
+    final steps = _zoomSteps;
+    final currentIdx = _zoomStepIndex.clamp(0, steps.length - 1);
+    final zoomVal = steps[currentIdx];
+    final windowMs = (_currentWindowSpanSec * 1000).round();
+    final zoomLabel = zoomVal >= 10 || zoomVal == zoomVal.roundToDouble()
+        ? '${zoomVal.round()}x'
+        : '${zoomVal.toStringAsFixed(1)}x';
+    final spanLabel = windowMs < 1000
+        ? '$windowMs ms'
+        : '${(_currentWindowSpanSec).toStringAsFixed(2)} s';
+
     return Card(
       elevation: 0,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 12,
-          runSpacing: 8,
+          runSpacing: 6,
           children: [
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton.filled(
+                  tooltip: 'Play / Pause (Space)',
                   onPressed: () => ref
                       .read(audioPlaybackProvider.notifier)
                       .togglePlayPause(),
@@ -485,7 +725,7 @@ class _AnalysisWorkspaceScreenState
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${_fmtDur(playback.position)} / ${_fmtDur(playback.duration)}',
+                  '${_fmtDurMs(playback.position)} / ${_fmtDurMs(playback.duration)}',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontFeatures: [FontFeature.tabularFigures()],
@@ -511,32 +751,35 @@ class _AnalysisWorkspaceScreenState
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Zoom: '),
-                SegmentedButton<double>(
-                  segments: const [
-                    ButtonSegment(value: 1.0, label: Text('1x')),
-                    ButtonSegment(value: 2.0, label: Text('2x')),
-                    ButtonSegment(value: 4.0, label: Text('4x')),
-                    ButtonSegment(value: 8.0, label: Text('8x')),
-                  ],
-                  selected: {_zoomFactor},
-                  onSelectionChanged: (s) {
-                    setState(() => _zoomFactor = s.first);
-                    _recomputeSpectrogramWindow();
-                  },
-                ),
-                if (_zoomFactor > 1.0) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 140,
-                    child: Slider(
-                      value: _panFraction,
-                      onChanged: (v) => setState(() => _panFraction = v),
-                      onChangeEnd: (_) => _recomputeSpectrogramWindow(),
-                    ),
+                const Icon(Icons.zoom_out, size: 18),
+                SizedBox(
+                  width: 190,
+                  child: Slider(
+                    value: currentIdx.toDouble(),
+                    min: 0,
+                    max: math.max(1, steps.length - 1).toDouble(),
+                    divisions: math.max(1, steps.length - 1),
+                    label: '$zoomLabel ($spanLabel)',
+                    onChanged: (v) => _setZoomStep(v.round()),
                   ),
-                ],
+                ),
+                const Icon(Icons.zoom_in, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  '$zoomLabel ($spanLabel)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
               ],
+            ),
+            Text(
+              'Shift+Drag: Select call • Space: Play/Pause',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
           ],
         ),
@@ -606,8 +849,8 @@ class _AnalysisWorkspaceScreenState
                             ? 'UNKNOWN_FROG'
                             : (speciesNames[d.speciesUuid] ?? 'Known Frog');
                         final timeLabel =
-                            '${(d.startMs / 1000.0).toStringAsFixed(1)}s – '
-                            '${(d.endMs / 1000.0).toStringAsFixed(1)}s';
+                            '${(d.startMs / 1000.0).toStringAsFixed(2)}s – '
+                            '${(d.endMs / 1000.0).toStringAsFixed(2)}s';
 
                         return ListTile(
                           dense: true,
@@ -624,6 +867,11 @@ class _AnalysisWorkspaceScreenState
                             setState(
                               () => _selectedDetectionUuid = d.detectionUuid,
                             );
+                            if (_zoomFactor > 1.0) {
+                              _centerViewportOnSec(
+                                (d.startMs + d.endMs) / 2000.0,
+                              );
+                            }
                             ref
                                 .read(audioPlaybackProvider.notifier)
                                 .playSegment(
@@ -653,7 +901,10 @@ class _AnalysisWorkspaceScreenState
                   selectedSpecies.commonName,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text(selectedSpecies.scientificName),
+                subtitle: Text(
+                  selectedSpecies.scientificName,
+                  style: const TextStyle(fontStyle: FontStyle.italic),
+                ),
                 trailing: TextButton(
                   onPressed: () {
                     ref.read(selectedSpeciesUuidProvider.notifier).state =
@@ -671,9 +922,207 @@ class _AnalysisWorkspaceScreenState
     );
   }
 
-  String _fmtDur(Duration d) {
+  String _fmtDurMs(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$m:$s';
+    final ms = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
+    return '$m:$s.$ms';
+  }
+}
+
+/// Full-width YouTube / Kaleidoscope-style timeline scrubber & viewport pan bar.
+///
+/// - At `1x` zoom, clicking or dragging scrubs the playhead directly.
+/// - When zoomed in (`> 1x`), dragging the highlighted viewport thumb pans the
+///   spectrogram window smoothly across the entire recording.
+class _TimelineOverviewBar extends StatefulWidget {
+  const _TimelineOverviewBar({
+    required this.totalSec,
+    required this.windowStartSec,
+    required this.windowEndSec,
+    required this.playheadSec,
+    required this.detections,
+    required this.isZoomed,
+    required this.onSeekSec,
+    required this.onPanToStartSec,
+  });
+
+  final double totalSec;
+  final double windowStartSec;
+  final double windowEndSec;
+  final double playheadSec;
+  final List<Detection> detections;
+  final bool isZoomed;
+  final ValueChanged<double> onSeekSec;
+  final ValueChanged<double> onPanToStartSec;
+
+  @override
+  State<_TimelineOverviewBar> createState() => _TimelineOverviewBarState();
+}
+
+class _TimelineOverviewBarState extends State<_TimelineOverviewBar> {
+  double? _dragGrabOffsetSec;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.totalSec.clamp(0.05, 1e9);
+    final windowSpan =
+        (widget.windowEndSec - widget.windowStartSec).clamp(0.02, total);
+
+    return SizedBox(
+      height: 22,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth.clamp(1.0, 1e6);
+
+          double xToSec(double dx) => (dx / width).clamp(0.0, 1.0) * total;
+
+          return MouseRegion(
+            cursor: widget.isZoomed
+                ? SystemMouseCursors.grab
+                : SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (details) {
+                final sec = xToSec(details.localPosition.dx);
+                if (widget.isZoomed) {
+                  widget.onPanToStartSec(
+                    (sec - windowSpan / 2).clamp(0.0, total - windowSpan),
+                  );
+                } else {
+                  widget.onSeekSec(sec);
+                }
+              },
+              onHorizontalDragStart: (details) {
+                final sec = xToSec(details.localPosition.dx);
+                if (widget.isZoomed &&
+                    sec >= widget.windowStartSec &&
+                    sec <= widget.windowEndSec) {
+                  _dragGrabOffsetSec = sec - widget.windowStartSec;
+                } else if (widget.isZoomed) {
+                  _dragGrabOffsetSec = windowSpan / 2;
+                  widget.onPanToStartSec(
+                    (sec - windowSpan / 2).clamp(0.0, total - windowSpan),
+                  );
+                } else {
+                  widget.onSeekSec(sec);
+                }
+              },
+              onHorizontalDragUpdate: (details) {
+                final sec = xToSec(details.localPosition.dx);
+                if (widget.isZoomed) {
+                  final grab = _dragGrabOffsetSec ?? (windowSpan / 2);
+                  widget.onPanToStartSec(
+                    (sec - grab).clamp(0.0, total - windowSpan),
+                  );
+                } else {
+                  widget.onSeekSec(sec);
+                }
+              },
+              onHorizontalDragEnd: (_) => _dragGrabOffsetSec = null,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: CustomPaint(
+                  size: Size(width, 22),
+                  painter: _TimelineOverviewPainter(
+                    totalSec: total,
+                    windowStartSec: widget.windowStartSec,
+                    windowEndSec: widget.windowEndSec,
+                    playheadSec: widget.playheadSec,
+                    detections: widget.detections,
+                    isZoomed: widget.isZoomed,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TimelineOverviewPainter extends CustomPainter {
+  const _TimelineOverviewPainter({
+    required this.totalSec,
+    required this.windowStartSec,
+    required this.windowEndSec,
+    required this.playheadSec,
+    required this.detections,
+    required this.isZoomed,
+  });
+
+  final double totalSec;
+  final double windowStartSec;
+  final double windowEndSec;
+  final double playheadSec;
+  final List<Detection> detections;
+  final bool isZoomed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Track background
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF0F211B),
+    );
+
+    // Detection markers
+    for (final d in detections) {
+      final l = ((d.startMs / 1000.0) / totalSec).clamp(0.0, 1.0) * size.width;
+      final r = ((d.endMs / 1000.0) / totalSec).clamp(0.0, 1.0) * size.width;
+      final isUnknown =
+          d.labelStatus == 'unknown_frog' || d.speciesUuid == null;
+      final color = d.labelStatus == 'rejected'
+          ? const Color(0xFF64748B)
+          : (isUnknown ? const Color(0xFFF59E0B) : const Color(0xFF22C55E));
+      canvas.drawRect(
+        Rect.fromLTRB(l, 5, math.max(l + 2.5, r), size.height - 5),
+        Paint()..color = color.withValues(alpha: 0.75),
+      );
+    }
+
+    // Zoomed viewport thumb
+    if (isZoomed) {
+      final left = (windowStartSec / totalSec).clamp(0.0, 1.0) * size.width;
+      final right = (windowEndSec / totalSec).clamp(0.0, 1.0) * size.width;
+      final thumb = Rect.fromLTRB(
+        left,
+        1,
+        math.max(left + 12.0, right).clamp(0.0, size.width),
+        size.height - 1,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(thumb, const Radius.circular(4)),
+        Paint()..color = Colors.white.withValues(alpha: 0.20),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(thumb, const Radius.circular(4)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFF4ADE80),
+      );
+    }
+
+    // Playhead progress line
+    final px = (playheadSec / totalSec).clamp(0.0, 1.0) * size.width;
+    canvas.drawLine(
+      Offset(px, 0),
+      Offset(px, size.height),
+      Paint()
+        ..color = const Color(0xFFFACC15)
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimelineOverviewPainter oldDelegate) {
+    return oldDelegate.totalSec != totalSec ||
+        oldDelegate.windowStartSec != windowStartSec ||
+        oldDelegate.windowEndSec != windowEndSec ||
+        oldDelegate.playheadSec != playheadSec ||
+        oldDelegate.detections != detections ||
+        oldDelegate.isZoomed != isZoomed;
   }
 }

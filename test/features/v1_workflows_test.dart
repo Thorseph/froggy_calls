@@ -346,6 +346,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.text('American Bullfrog'), findsWidgets);
+      expect(find.textContaining('Species Audio Library'), findsOneWidget);
+
+      // Verify scientific names are rendered in italics.
+      final sciText = tester.widget<Text>(
+        find.text('Lithobates catesbeianus').first,
+      );
+      expect(sciText.style?.fontStyle, FontStyle.italic);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));

@@ -129,6 +129,64 @@ void main() {
           await recordingRepo.watchDetectionsForRecording(recordingId).first;
       expect(detections.single.speciesUuid, newSpeciesId);
       expect(detections.single.labelStatus, 'confirmed');
+
+      // Promoted exemplar is also registered in SpeciesAudioSamples as featured.
+      final samples = await speciesRepo.getAudioSamplesForSpecies(newSpeciesId);
+      expect(samples.length, 1);
+      expect(samples.single.isFeatured, isTrue);
+      expect(samples.single.audioRelPath, 'audio/spring_peeper_clip.wav');
+    });
+  });
+
+  group('Species Audio Sample Library', () {
+    test(
+        'auto-features first clip, switches featured snippet, and re-elects on delete',
+        () async {
+      final speciesId = await speciesRepo.createSpecies(
+        commonName: 'Green Treefrog',
+        scientificName: 'Dryophytes cinereus',
+        taxonomicFamily: 'Hylidae',
+      );
+
+      final s1 = await speciesRepo.addAudioSample(
+        speciesUuid: speciesId,
+        audioRelPath: 'reference_audio/green_01.wav',
+        label: 'Dusk Chorus Call',
+        durationMs: 820,
+      );
+      var sp = await speciesRepo.getByUuid(speciesId);
+      expect(sp!.referenceAudioRelPath, 'reference_audio/green_01.wav');
+
+      final s2 = await speciesRepo.addAudioSample(
+        speciesUuid: speciesId,
+        audioRelPath: 'reference_audio/green_02.wav',
+        label: 'Close-Up Solo Call',
+        durationMs: 640,
+        isFeatured: false,
+      );
+      var list = await speciesRepo.getAudioSamplesForSpecies(speciesId);
+      expect(list.length, 2);
+      expect(list.first.sampleUuid, s1);
+      expect(list.first.isFeatured, isTrue);
+
+      await speciesRepo.setFeaturedAudioSample(
+        speciesUuid: speciesId,
+        sampleUuid: s2,
+      );
+      sp = await speciesRepo.getByUuid(speciesId);
+      expect(sp!.referenceAudioRelPath, 'reference_audio/green_02.wav');
+
+      await speciesRepo.deleteAudioSample(s2);
+      list = await speciesRepo.getAudioSamplesForSpecies(speciesId);
+      expect(list.length, 1);
+      expect(list.single.sampleUuid, s1);
+      expect(list.single.isFeatured, isTrue);
+      sp = await speciesRepo.getByUuid(speciesId);
+      expect(sp!.referenceAudioRelPath, 'reference_audio/green_01.wav');
+
+      await speciesRepo.deleteAudioSample(s1);
+      sp = await speciesRepo.getByUuid(speciesId);
+      expect(sp!.referenceAudioRelPath, isNull);
     });
   });
 

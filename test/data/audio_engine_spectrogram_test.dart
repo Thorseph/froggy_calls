@@ -157,6 +157,16 @@ void main() {
       expect(spec.columns, isNotEmpty);
       expect(spec.waveform.bucketCount, engine.waveformBuckets);
 
+      // Millisecond zoom window (50 ms) adapts FFT/stride and produces columns.
+      final msSpec = await engine.computeForFileWindow(
+        metadata: meta,
+        windowStartSec: 1.0,
+        windowEndSec: 1.05,
+      );
+      expect(msSpec.columns, isNotEmpty);
+      expect(msSpec.endSec - msSpec.startSec, closeTo(0.05, 0.005));
+      expect(msSpec.waveform.bucketCount, engine.waveformBuckets);
+
       final clip = File(p.join(tempDir.path, 'clipped_1s.wav'));
       await engine.clipWavSegment(
         metadata: meta,
@@ -171,7 +181,8 @@ void main() {
   });
 
   group('AudioTimelineCanvas widget', () {
-    testWidgets('renders spectrogram and handles tap selection on detection',
+    testWidgets(
+        'strict 2D hit-testing only opens detection inside box and supports scrubbing',
         (tester) async {
       final samples = Float64List(2048);
       for (var i = 0; i < samples.length; i++) {
@@ -203,6 +214,7 @@ void main() {
       );
 
       Detection? selected;
+      double? lastSeekSec;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -215,16 +227,79 @@ void main() {
                 speciesNamesByUuid: const {'sp-1': 'Gray Treefrog'},
                 playheadSec: 3.0,
                 onSelectDetection: (d) => selected = d,
+                onSeekSec: (sec) => lastSeekSec = sec,
               ),
             ),
           ),
         ),
       );
 
-      // Tap at ~35% width (3.5s) inside [2.0s, 5.0s].
+      // 1. Tap inside the waveform strip overlapping [2s, 5s]: seeks only.
+      await tester.tapAt(const Offset(280, 30));
+      await tester.pump();
+      expect(selected, isNull);
+      expect(lastSeekSec, closeTo(3.5, 0.1));
+
+      // 2. Tap in empty spectrogram space ABOVE the 1500-3000 Hz box: seeks only.
+      lastSeekSec = null;
       await tester.tapAt(const Offset(280, 150));
       await tester.pump();
+      expect(selected, isNull);
+      expect(lastSeekSec, closeTo(3.5, 0.1));
+
+      // 3. Tap directly inside the 2D detection box (y=220 lies inside 1500-3000 Hz).
+      await tester.tapAt(const Offset(280, 220));
+      await tester.pump();
       expect(selected?.detectionUuid, 'det-known');
+
+      // 4. Drag horizontally in scrub mode scrubs the playhead smoothly.
+      await tester.dragFrom(const Offset(160, 150), const Offset(240, 0));
+      await tester.pump();
+      expect(lastSeekSec, closeTo(5.0, 0.2));
+    });
+
+    testWidgets('selectRegion mode emits ManualRegionSelection on drag',
+        (tester) async {
+      final samples = Float64List(2048);
+      for (var i = 0; i < samples.length; i++) {
+        samples[i] = 0.5 * math.sin(2 * math.pi * 2000 * (i / 16000));
+      }
+      final spec = engine.computeFromPcm(
+        samples: samples,
+        sampleRateHz: 16000,
+        startSec: 0,
+        endSec: 10,
+      );
+
+      ManualRegionSelection? region;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 800,
+              height: 300,
+              child: AudioTimelineCanvas(
+                spectrogram: spec,
+                detections: const [],
+                speciesNamesByUuid: const {},
+                playheadSec: 0,
+                interactionMode: TimelineInteractionMode.selectRegion,
+                onSelectDetection: (_) {},
+                onRegionSelected: (r) => region = r,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.dragFrom(const Offset(160, 160), const Offset(160, 60));
+      await tester.pump();
+      expect(region, isNotNull);
+      expect(region!.startMs, inInclusiveRange(1900, 2100));
+      expect(region!.endMs, inInclusiveRange(3900, 4100));
+      expect(region!.minFreqHz, isNotNull);
+      expect(region!.maxFreqHz, isNotNull);
+      expect(region!.maxFreqHz!, greaterThan(region!.minFreqHz!));
     });
   });
 }

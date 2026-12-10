@@ -271,4 +271,10 @@ class RecordingRepository {
           ))
         .go();
   }
+
+  Future<void> deleteDetection(String detectionUuid) async {
+    await (_db.delete(_db.detections)
+          ..where((t) => t.detectionUuid.equals(detectionUuid)))
+        .go();
+  }
 }
