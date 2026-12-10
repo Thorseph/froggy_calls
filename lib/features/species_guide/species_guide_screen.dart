@@ -1,12 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 // ignore: deprecated_member_use
-import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
-import 'package:uuid/uuid.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/navigation_providers.dart';
@@ -14,6 +11,7 @@ import '../../data/audio_engine/audio_playback_controller.dart';
 import '../../data/database/app_database.dart';
 import '../modals/species_editor_dialog.dart';
 import '../modals/species_pack_wizard_dialog.dart';
+import '../modals/species_sample_library_dialog.dart';
 
 /// Screen 3: Species Guide, Editable Catalog & Per-Species Audio Library
 /// (`FR-06`, `FR-14`, `FR-15`).
@@ -27,11 +25,52 @@ class SpeciesGuideScreen extends ConsumerStatefulWidget {
 class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
   final _searchController = TextEditingController();
   bool _includeArchived = false;
+  String? _maxStarWarning;
+  Timer? _maxStarTimer;
 
   @override
   void dispose() {
+    _maxStarTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _showBriefMaxStarWarning() {
+    _maxStarTimer?.cancel();
+    setState(() {
+      _maxStarWarning =
+          'Maximum featured samples (1) already selected — unstar the current one first.';
+    });
+    _maxStarTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _maxStarWarning = null);
+    });
+  }
+
+  Future<void> _openSampleLibrary(SpeciesProfile species) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SpeciesSampleLibraryDialog(species: species),
+    );
+  }
+
+  Future<void> _handleInlineStarTap(
+    SpeciesProfile species,
+    SpeciesAudioSample sample,
+    List<SpeciesAudioSample> allSamples,
+  ) async {
+    final speciesRepo = ref.read(speciesRepositoryProvider);
+    if (sample.isFeatured) {
+      await speciesRepo.unfeatureAudioSamples(species.speciesUuid);
+      return;
+    }
+    if (allSamples.any((s) => s.isFeatured)) {
+      _showBriefMaxStarWarning();
+      return;
+    }
+    await speciesRepo.setFeaturedAudioSample(
+      speciesUuid: species.speciesUuid,
+      sampleUuid: sample.sampleUuid,
+    );
   }
 
   Future<void> _openEditor({SpeciesProfile? existing}) async {
@@ -63,58 +102,6 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
     );
     if (msg != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-    }
-  }
-
-  Future<void> _addAudioSample(SpeciesProfile species) async {
-    final picked = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Add Audio Sample to ${species.commonName}',
-      type: FileType.custom,
-      allowedExtensions: const ['wav', 'flac', 'mp3', 'ogg'],
-    );
-    final filePath = picked?.files.single.path;
-    if (filePath == null || !mounted) return;
-
-    try {
-      final sourceFile = File(filePath);
-      final sampleUuid = const Uuid().v4();
-      final relPath =
-          await ref.read(mediaStoreProvider).importSpeciesAudioSample(
-                sourceFile,
-                speciesUuid: species.speciesUuid,
-                sampleUuid: sampleUuid,
-              );
-
-      int? durationMs;
-      try {
-        final meta =
-            await ref.read(audioFileInspectorProvider).inspect(sourceFile);
-        durationMs = meta.durationMs;
-      } catch (_) {}
-
-      final label = p.basenameWithoutExtension(filePath);
-      await ref.read(speciesRepositoryProvider).addAudioSample(
-            sampleUuid: sampleUuid,
-            speciesUuid: species.speciesUuid,
-            audioRelPath: relPath,
-            label: label,
-            durationMs: durationMs,
-            minFreqHz: species.minFreqHz,
-            maxFreqHz: species.maxFreqHz,
-          );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('Added "$label" to ${species.commonName} audio library.'),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not add audio sample: $e')),
-      );
     }
   }
 
@@ -516,7 +503,7 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
     SpeciesProfile species,
     List<SpeciesAudioSample> samples,
   ) {
-    final speciesRepo = ref.read(speciesRepositoryProvider);
+    final visibleSamples = samples.take(3).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -531,19 +518,39 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
               ),
             ),
             OutlinedButton.icon(
-              onPressed: () => _addAudioSample(species),
-              icon: const Icon(Icons.audio_file_outlined, size: 18),
-              label: const Text('Add Audio Sample'),
+              onPressed: () => _openSampleLibrary(species),
+              icon: const Icon(Icons.library_music_outlined, size: 18),
+              label: const Text('Sample Library'),
             ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
-          'Assign manual call clips from the Workspace or upload audio files here. Star a clip to set it as this frog\'s featured playable snippet.',
+          'Showing up to 3 samples on this card. Open Sample Library to view all samples, upload whole audio files, star/unstar the featured snippet, or remove samples.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (_maxStarWarning != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFF59E0B)),
+            ),
+            child: Text(
+              _maxStarWarning!,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF92400E),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
-        if (samples.isEmpty)
+        if (visibleSamples.isEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
@@ -555,10 +562,10 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
               ),
             ),
             child: const Text(
-              'No audio samples assigned to this frog yet. Click "Add Audio Sample" or select & label a call in the Workspace.',
+              'No audio samples assigned to this frog yet. Click "Sample Library" to add audio files or select & label calls in the Workspace.',
             ),
           )
-        else
+        else ...[
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
@@ -569,10 +576,10 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
             child: ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: samples.length,
+              itemCount: visibleSamples.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, index) {
-                final sample = samples[index];
+                final sample = visibleSamples[index];
                 final parts = <String>[];
                 if (sample.durationMs != null && sample.durationMs! > 0) {
                   parts.add(
@@ -608,26 +615,26 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
                     children: [
                       IconButton(
                         tooltip: sample.isFeatured
-                            ? 'Featured playable snippet'
-                            : 'Set as featured playable snippet',
+                            ? 'Unstar featured snippet'
+                            : 'Star as featured snippet (max 1)',
                         icon: Icon(
                           sample.isFeatured ? Icons.star : Icons.star_border,
                           color: sample.isFeatured
                               ? const Color(0xFFD97706)
                               : null,
                         ),
-                        onPressed: sample.isFeatured
-                            ? null
-                            : () => speciesRepo.setFeaturedAudioSample(
-                                  speciesUuid: species.speciesUuid,
-                                  sampleUuid: sample.sampleUuid,
-                                ),
+                        onPressed: () =>
+                            _handleInlineStarTap(species, sample, samples),
                       ),
                       IconButton(
-                        tooltip: 'Remove from audio library',
+                        tooltip: 'Remove sample',
                         icon: const Icon(Icons.delete_outline, size: 18),
-                        onPressed: () =>
-                            speciesRepo.deleteAudioSample(sample.sampleUuid),
+                        onPressed: () => promptRemoveSpeciesAudioSample(
+                          context: context,
+                          ref: ref,
+                          species: species,
+                          sample: sample,
+                        ),
                       ),
                     ],
                   ),
@@ -635,6 +642,17 @@ class _SpeciesGuideScreenState extends ConsumerState<SpeciesGuideScreen> {
               },
             ),
           ),
+          if (samples.length > 3)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Showing 3 of ${samples.length} samples — open Sample Library to see all.',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ),
+        ],
       ],
     );
   }

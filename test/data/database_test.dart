@@ -176,6 +176,18 @@ void main() {
       sp = await speciesRepo.getByUuid(speciesId);
       expect(sp!.referenceAudioRelPath, 'reference_audio/green_02.wav');
 
+      // Unstarring clears featured status without auto-promoting another clip.
+      await speciesRepo.unfeatureAudioSamples(speciesId);
+      sp = await speciesRepo.getByUuid(speciesId);
+      expect(sp!.referenceAudioRelPath, isNull);
+      list = await speciesRepo.getAudioSamplesForSpecies(speciesId);
+      expect(list.any((s) => s.isFeatured), isFalse);
+
+      // Re-star s2 then delete it -> promotes remaining s1.
+      await speciesRepo.setFeaturedAudioSample(
+        speciesUuid: speciesId,
+        sampleUuid: s2,
+      );
       await speciesRepo.deleteAudioSample(s2);
       list = await speciesRepo.getAudioSamplesForSpecies(speciesId);
       expect(list.length, 1);

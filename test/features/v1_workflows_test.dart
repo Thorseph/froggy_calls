@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:froggy_calls/core/providers/app_providers.dart';
 import 'package:froggy_calls/core/storage/app_storage_paths.dart';
+import 'package:froggy_calls/core/theme/detection_status_style.dart';
 import 'package:froggy_calls/data/audio_engine/mock_analysis_adapter.dart';
 import 'package:froggy_calls/data/database/app_database.dart';
 import 'package:froggy_calls/data/export/data_export_service.dart';
@@ -347,6 +348,25 @@ void main() {
       }
       expect(find.text('American Bullfrog'), findsWidgets);
       expect(find.textContaining('Species Audio Library'), findsOneWidget);
+      expect(find.text('Sample Library'), findsOneWidget);
+
+      // Verify status color semantics (Confirmed=green, Suggested=yellow, Unknown=orange, Rejected=red).
+      expect(
+        detectionStatusColor('confirmed', speciesUuid: 'sp-1'),
+        const Color(0xFF15803D),
+      );
+      expect(
+        detectionStatusColor('suggested', speciesUuid: 'sp-1'),
+        const Color(0xFFCA8A04),
+      );
+      expect(
+        detectionStatusColor('unknown_frog', speciesUuid: null),
+        const Color(0xFFEA580C),
+      );
+      expect(
+        detectionStatusColor('rejected', speciesUuid: 'sp-1'),
+        const Color(0xFFDC2626),
+      );
 
       // Verify scientific names are rendered in italics.
       final sciText = tester.widget<Text>(

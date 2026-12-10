@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/navigation_providers.dart';
+import '../../core/theme/detection_status_style.dart';
 import '../../data/database/app_database.dart';
 import '../modals/data_export_dialog.dart';
 import '../modals/import_metadata_dialog.dart';
@@ -22,6 +23,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _searchController = TextEditingController();
+  final Set<String> _expandedRecordings = {};
   String _statusFilter = 'all';
   bool _isDragging = false;
   bool _isAnalyzing = false;
@@ -113,6 +115,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final recRepo = ref.watch(recordingRepositoryProvider);
+    final speciesRepo = ref.watch(speciesRepositoryProvider);
 
     final content = Padding(
       padding: const EdgeInsets.all(20),
@@ -130,45 +133,57 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ],
           const SizedBox(height: 12),
           Expanded(
-            child: StreamBuilder<List<AudioRecording>>(
-              stream: recRepo.watchLibrary(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting &&
-                    !snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final all = snapshot.data ?? const [];
-                final query = _searchController.text.trim().toLowerCase();
-                final filtered = all.where((r) {
-                  if (_statusFilter != 'all' &&
-                      r.analysisStatus != _statusFilter) {
-                    return false;
-                  }
-                  if (query.isNotEmpty) {
-                    final haystack =
-                        '${r.title} ${r.fileName} ${r.siteName ?? ''}'
-                            .toLowerCase();
-                    if (!haystack.contains(query)) return false;
-                  }
-                  return true;
-                }).toList();
+            child: StreamBuilder<List<SpeciesProfile>>(
+              stream: speciesRepo.watchSpecies(includeArchived: true),
+              builder: (context, spSnap) {
+                final speciesById = {
+                  for (final s in (spSnap.data ?? const <SpeciesProfile>[]))
+                    s.speciesUuid: s,
+                };
+                return StreamBuilder<List<AudioRecording>>(
+                  stream: recRepo.watchLibrary(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        !snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final all = snapshot.data ?? const [];
+                    final query = _searchController.text.trim().toLowerCase();
+                    final filtered = all.where((r) {
+                      if (_statusFilter != 'all' &&
+                          r.analysisStatus != _statusFilter) {
+                        return false;
+                      }
+                      if (query.isNotEmpty) {
+                        final haystack =
+                            '${r.title} ${r.fileName} ${r.siteName ?? ''}'
+                                .toLowerCase();
+                        if (!haystack.contains(query)) return false;
+                      }
+                      return true;
+                    }).toList();
 
-                if (filtered.isEmpty) {
-                  return Center(
-                    child: Text(
-                      all.isEmpty
-                          ? 'No recordings yet. Drag & drop WAV, FLAC, MP3, or OGG files (up to 512 MB) above to begin.'
-                          : 'No recordings match your current search or filter.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  );
-                }
+                    if (filtered.isEmpty) {
+                      return Center(
+                        child: Text(
+                          all.isEmpty
+                              ? 'No recordings yet. Drag & drop WAV, FLAC, MP3, or OGG files (up to 512 MB) above to begin.'
+                              : 'No recordings match your current search or filter.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      );
+                    }
 
-                return ListView.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) =>
-                      _buildRecordingCard(context, filtered[index]),
+                    return ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) => _buildRecordingCard(
+                        context,
+                        filtered[index],
+                        speciesById,
+                      ),
+                    );
+                  },
                 );
               },
             ),
@@ -329,100 +344,246 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _buildRecordingCard(BuildContext context, AudioRecording r) {
+  Widget _buildRecordingCard(
+    BuildContext context,
+    AudioRecording r,
+    Map<String, SpeciesProfile> speciesById,
+  ) {
     final sizeMb = (r.fileSizeBytes / (1024 * 1024)).toStringAsFixed(2);
     final durStr = r.durationMs != null
         ? '${(r.durationMs! / 1000.0).toStringAsFixed(1)}s'
         : '--';
+    final isExpanded = _expandedRecordings.contains(r.recordingUuid);
+    final recRepo = ref.read(recordingRepositoryProvider);
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: const Icon(Icons.graphic_eq),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          r.title,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
+    return StreamBuilder<List<Detection>>(
+      stream: recRepo.watchDetectionsForRecording(r.recordingUuid),
+      builder: (context, detSnap) {
+        final detections = detSnap.data ?? const [];
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side:
+                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor:
+                          Theme.of(context).colorScheme.primaryContainer,
+                      child: const Icon(Icons.graphic_eq),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  r.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Chip(
+                                label: Text(r.analysisStatus),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              if (r.isLocationSensitive) ...[
+                                const SizedBox(width: 6),
+                                const Tooltip(
+                                  message:
+                                      'Location-Sensitive habitat GPS protected',
+                                  child: Icon(Icons.lock_outline, size: 16),
+                                ),
+                              ],
+                            ],
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: 4),
+                          Text(
+                            '${r.fileName} • ${r.fileFormat.toUpperCase()} • '
+                            '$sizeMb MB • $durStr'
+                            '${r.siteName != null ? " • Site: ${r.siteName}" : ""}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              if (isExpanded) {
+                                _expandedRecordings.remove(r.recordingUuid);
+                              } else {
+                                _expandedRecordings.add(r.recordingUuid);
+                              }
+                            });
+                          },
+                          icon: Icon(
+                            isExpanded ? Icons.expand_less : Icons.expand_more,
+                            size: 18,
+                          ),
+                          label: Text('Calls (${detections.length})'),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Chip(
-                        label: Text(r.analysisStatus),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      if (r.isLocationSensitive) ...[
-                        const SizedBox(width: 6),
-                        const Tooltip(
-                          message: 'Location-Sensitive habitat GPS protected',
-                          child: Icon(Icons.lock_outline, size: 16),
+                        OutlinedButton.icon(
+                          onPressed: _isAnalyzing
+                              ? null
+                              : () => _runAnalysisAndOpen(r),
+                          icon: const Icon(Icons.science_outlined, size: 18),
+                          label: const Text('Analyze'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () {
+                            ref
+                                .read(activeRecordingUuidProvider.notifier)
+                                .state = r.recordingUuid;
+                            ref.read(selectedNavTabProvider.notifier).state =
+                                AppNavTab.workspace;
+                          },
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: const Text('Workspace'),
+                        ),
+                        IconButton(
+                          tooltip: 'Export Detections',
+                          onPressed: () => _openExportModal(recording: r),
+                          icon: const Icon(Icons.download_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete Recording',
+                          onPressed: () async {
+                            await ref
+                                .read(recordingRepositoryProvider)
+                                .deleteRecording(r.recordingUuid);
+                          },
+                          icon: const Icon(Icons.delete_outline),
                         ),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${r.fileName} • ${r.fileFormat.toUpperCase()} • '
-                    '$sizeMb MB • $durStr'
-                    '${r.siteName != null ? " • Site: ${r.siteName}" : ""}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                    ),
+                  ],
+                ),
+                if (isExpanded) ...[
+                  const Divider(height: 18),
+                  if (detections.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        'No calls selected or detected in this recording yet.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    )
+                  else
+                    Column(
+                      children: [
+                        for (final d in detections)
+                          _buildCallDropdownRow(context, r, d, speciesById),
+                      ],
+                    ),
                 ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCallDropdownRow(
+    BuildContext context,
+    AudioRecording recording,
+    Detection d,
+    Map<String, SpeciesProfile> speciesById,
+  ) {
+    final isUnknown = d.labelStatus == 'unknown_frog' || d.speciesUuid == null;
+    final sp = d.speciesUuid != null ? speciesById[d.speciesUuid] : null;
+    final statusColor = detectionStatusColor(
+      d.labelStatus,
+      speciesUuid: d.speciesUuid,
+    );
+    final statusIcon = detectionStatusIcon(
+      d.labelStatus,
+      speciesUuid: d.speciesUuid,
+    );
+    final statusText = detectionStatusLabel(
+      d.labelStatus,
+      speciesUuid: d.speciesUuid,
+    );
+    final timeLabel =
+        '${(d.startMs / 1000.0).toStringAsFixed(2)}s – ${(d.endMs / 1000.0).toStringAsFixed(2)}s';
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        // Jump to the call in Workspace highlighted, without auto-playing.
+        ref.read(activeRecordingUuidProvider.notifier).state =
+            recording.recordingUuid;
+        ref.read(pendingSelectedDetectionUuidProvider.notifier).state =
+            d.detectionUuid;
+        ref.read(selectedNavTabProvider.notifier).state = AppNavTab.workspace;
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          children: [
+            Icon(statusIcon, size: 17, color: statusColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: isUnknown
+                          ? 'UNKNOWN_FROG'
+                          : (sp?.commonName ?? 'Known Frog'),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (!isUnknown && sp != null)
+                      TextSpan(
+                        text: ' (${sp.scientificName})',
+                        style: TextStyle(
+                          color: statusColor.withValues(alpha: 0.85),
+                          fontStyle: FontStyle.italic,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                  ],
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _isAnalyzing ? null : () => _runAnalysisAndOpen(r),
-                  icon: const Icon(Icons.science_outlined, size: 18),
-                  label: const Text('Analyze'),
-                ),
-                FilledButton.icon(
-                  onPressed: () {
-                    ref.read(activeRecordingUuidProvider.notifier).state =
-                        r.recordingUuid;
-                    ref.read(selectedNavTabProvider.notifier).state =
-                        AppNavTab.workspace;
-                  },
-                  icon: const Icon(Icons.open_in_new, size: 18),
-                  label: const Text('Workspace'),
-                ),
-                IconButton(
-                  tooltip: 'Export Detections',
-                  onPressed: () => _openExportModal(recording: r),
-                  icon: const Icon(Icons.download_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Delete Recording',
-                  onPressed: () async {
-                    await ref
-                        .read(recordingRepositoryProvider)
-                        .deleteRecording(r.recordingUuid);
-                  },
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
+            const SizedBox(width: 10),
+            Text(
+              '$timeLabel • $statusText',
+              style: TextStyle(
+                color: statusColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.chevron_right,
+              size: 16,
+              color: statusColor.withValues(alpha: 0.7),
             ),
           ],
         ),

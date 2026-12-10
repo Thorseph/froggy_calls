@@ -233,6 +233,12 @@ class RecordingRepository {
         .get();
   }
 
+  Future<Detection?> getDetection(String detectionUuid) {
+    return (_db.select(_db.detections)
+          ..where((t) => t.detectionUuid.equals(detectionUuid)))
+        .getSingleOrNull();
+  }
+
   Future<List<Detection>> getAllDetections() {
     return (_db.select(_db.detections)
           ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))

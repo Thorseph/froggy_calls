@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/navigation_providers.dart';
+import '../../core/theme/detection_status_style.dart';
 import '../../data/audio_engine/analysis_port.dart';
 import '../../data/audio_engine/audio_file_inspector.dart';
 import '../../data/audio_engine/audio_playback_controller.dart';
@@ -31,6 +32,7 @@ class AnalysisWorkspaceScreen extends ConsumerStatefulWidget {
 class _AnalysisWorkspaceScreenState
     extends ConsumerState<AnalysisWorkspaceScreen> {
   static const double _minWindowSpanSec = 0.05; // 50 ms millisecond zoom floor
+  static const double _minFreqSpanHz = 500.0; // 500 Hz frequency zoom floor
 
   String? _loadedRecordingUuid;
   InspectedAudioMetadata? _inspectedMeta;
@@ -40,14 +42,23 @@ class _AnalysisWorkspaceScreenState
   String? _audioError;
   AnalysisPortException? _analysisError;
 
+  int _recomputeSeq = 0;
   int _zoomStepIndex = 0;
   double _panFraction = 0.0;
+  int _freqZoomStepIndex = 0;
+  double _freqPanFraction = 0.0;
   TimelineInteractionMode _interactionMode = TimelineInteractionMode.scrub;
   String _segmentFilter = 'all';
   String? _selectedDetectionUuid;
 
   double get _totalSec =>
       ((_inspectedMeta?.durationMs ?? 30000) / 1000.0).clamp(0.05, 1e6);
+
+  double get _fullMaxFreqHz {
+    if (_spectrogram != null) return _spectrogram!.fullMaxFreqHz;
+    final nyquist = (_inspectedMeta?.sampleRateHz ?? 16000) / 2.0;
+    return math.min(8000.0, nyquist).clamp(500.0, 48000.0);
+  }
 
   /// Stepped power-of-2 zoom levels extending down into millisecond windows.
   List<double> get _zoomSteps {
@@ -77,6 +88,49 @@ class _AnalysisWorkspaceScreenState
     );
   }
 
+  /// Stepped power-of-2 frequency zoom levels down to a 500 Hz band.
+  List<double> get _freqZoomSteps {
+    final maxZoom = math.max(2.0, _fullMaxFreqHz / _minFreqSpanHz);
+    final steps = <double>[1.0];
+    var z = 2.0;
+    while (z < maxZoom) {
+      steps.add(z);
+      z *= 2.0;
+    }
+    if (steps.last < maxZoom) {
+      steps.add(maxZoom);
+    }
+    return steps;
+  }
+
+  double get _freqZoomFactor {
+    final steps = _freqZoomSteps;
+    return steps[_freqZoomStepIndex.clamp(0, steps.length - 1)];
+  }
+
+  double get _currentFreqSpanHz {
+    final full = _fullMaxFreqHz;
+    return (full / _freqZoomFactor).clamp(
+      math.min(_minFreqSpanHz, full),
+      full,
+    );
+  }
+
+  double get _currentMinFreqHz {
+    final full = _fullMaxFreqHz;
+    final span = _currentFreqSpanHz;
+    final maxStart = (full - span).clamp(0.0, full);
+    return (_freqPanFraction * maxStart).clamp(0.0, maxStart);
+  }
+
+  double get _currentMaxFreqHz {
+    final full = _fullMaxFreqHz;
+    return (_currentMinFreqHz + _currentFreqSpanHz).clamp(
+      math.min(full, _currentMinFreqHz + 250.0),
+      full,
+    );
+  }
+
   Future<void> _loadRecordingAudio(AudioRecording recording) async {
     _loadedRecordingUuid = recording.recordingUuid;
     setState(() {
@@ -86,6 +140,8 @@ class _AnalysisWorkspaceScreenState
       _spectrogram = null;
       _zoomStepIndex = 0;
       _panFraction = 0.0;
+      _freqZoomStepIndex = 0;
+      _freqPanFraction = 0.0;
     });
 
     try {
@@ -112,6 +168,7 @@ class _AnalysisWorkspaceScreenState
   Future<void> _recomputeSpectrogramWindow() async {
     final meta = _inspectedMeta;
     if (meta == null) return;
+    final seq = ++_recomputeSeq;
     final totalSec = _totalSec;
     final windowSpan = _currentWindowSpanSec;
     final maxStart = (totalSec - windowSpan).clamp(0.0, totalSec);
@@ -123,12 +180,17 @@ class _AnalysisWorkspaceScreenState
         )
         .toDouble();
 
+    final minFreq = _currentMinFreqHz;
+    final maxFreq = _currentMaxFreqHz;
+
     final spec = await ref.read(spectrogramEngineProvider).computeForFileWindow(
           metadata: meta,
           windowStartSec: startSec,
           windowEndSec: endSec,
+          windowMinFreqHz: minFreq,
+          windowMaxFreqHz: maxFreq,
         );
-    if (!mounted) return;
+    if (!mounted || seq != _recomputeSeq) return;
     setState(() => _spectrogram = spec);
   }
 
@@ -155,6 +217,39 @@ class _AnalysisWorkspaceScreenState
       _panFraction =
           newMaxStart > 0 ? (newStart / newMaxStart).clamp(0.0, 1.0) : 0.0;
     });
+    _recomputeSpectrogramWindow();
+  }
+
+  void _setFreqZoomStep(int nextIndex, {double anchorFreqFraction = 0.5}) {
+    final steps = _freqZoomSteps;
+    final clampedIdx = nextIndex.clamp(0, steps.length - 1);
+    if (clampedIdx == _freqZoomStepIndex) return;
+
+    final full = _fullMaxFreqHz;
+    final oldSpan = _currentFreqSpanHz;
+    final oldMaxStart = (full - oldSpan).clamp(0.0, full);
+    final oldStart = _freqPanFraction * oldMaxStart;
+    final anchorHz = oldStart + anchorFreqFraction * oldSpan;
+
+    final newZoom = steps[clampedIdx];
+    final newSpan =
+        (full / newZoom).clamp(math.min(_minFreqSpanHz, full), full);
+    final newMaxStart = (full - newSpan).clamp(0.0, full);
+    final newStart =
+        (anchorHz - anchorFreqFraction * newSpan).clamp(0.0, newMaxStart);
+
+    setState(() {
+      _freqZoomStepIndex = clampedIdx;
+      _freqPanFraction =
+          newMaxStart > 0 ? (newStart / newMaxStart).clamp(0.0, 1.0) : 0.0;
+    });
+    _recomputeSpectrogramWindow();
+  }
+
+  void _setFreqPanFraction(double nextFraction) {
+    final clamped = nextFraction.clamp(0.0, 1.0);
+    if ((clamped - _freqPanFraction).abs() < 0.001) return;
+    setState(() => _freqPanFraction = clamped);
     _recomputeSpectrogramWindow();
   }
 
@@ -327,9 +422,18 @@ class _AnalysisWorkspaceScreenState
   @override
   Widget build(BuildContext context) {
     final activeUuid = ref.watch(activeRecordingUuidProvider);
+    final pendingDetUuid = ref.watch(pendingSelectedDetectionUuidProvider);
     final recRepo = ref.watch(recordingRepositoryProvider);
     final speciesRepo = ref.watch(speciesRepositoryProvider);
     final playback = ref.watch(audioPlaybackProvider);
+
+    if (pendingDetUuid != null) {
+      Future<void>.microtask(() {
+        if (!mounted) return;
+        ref.read(pendingSelectedDetectionUuidProvider.notifier).state = null;
+        setState(() => _selectedDetectionUuid = pendingDetUuid);
+      });
+    }
 
     if (activeUuid == null) {
       return Center(
@@ -500,6 +604,7 @@ class _AnalysisWorkspaceScreenState
                                   speciesNames: speciesNames,
                                   speciesCatalog: speciesList,
                                   selectedSpecies: selectedSpecies,
+                                  playback: playback,
                                 ),
                               ),
                             ],
@@ -557,7 +662,7 @@ class _AnalysisWorkspaceScreenState
                 ),
                 ButtonSegment(
                   value: TimelineInteractionMode.selectRegion,
-                  icon: Icon(Icons.crop_free, size: 16),
+                  icon: _SelectRangeIcon(),
                   label: Text('Select Call'),
                 ),
               ],
@@ -659,32 +764,80 @@ class _AnalysisWorkspaceScreenState
       return const Center(child: Text('No spectrogram data loaded.'));
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: AudioTimelineCanvas(
-        spectrogram: _spectrogram!,
-        detections: detections,
-        speciesNamesByUuid: speciesNames,
-        playheadSec: playheadSec,
-        selectedDetectionUuid: _selectedDetectionUuid,
-        interactionMode: _interactionMode,
-        onSeekSec: (sec) {
-          ref
-              .read(audioPlaybackProvider.notifier)
-              .seek(Duration(milliseconds: (sec * 1000).round()));
-        },
-        onSelectDetection: (det) =>
-            _openVerifyModal(det, recording, speciesCatalog),
-        onRegionSelected: (sel) =>
-            _handleManualRegionSelected(sel, recording, speciesCatalog),
-        onWheelZoom: (deltaY, anchorFrac) {
-          final stepDelta = deltaY < 0 ? 1 : -1;
-          _setZoomStep(_zoomStepIndex + stepDelta, anchorFraction: anchorFrac);
-        },
-        onWheelPan: (delta) {
-          _panByFractionDelta(delta > 0 ? 0.15 : -0.15);
-        },
-      ),
+    return Row(
+      children: [
+        if (_freqZoomFactor > 1.0) ...[
+          Tooltip(
+            message: 'Pan spectrogram frequency band vertically',
+            child: Container(
+              width: 28,
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F211B),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: RotatedBox(
+                quarterTurns: 3,
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 10),
+                  ),
+                  child: Slider(
+                    value: _freqPanFraction,
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: _setFreqPanFraction,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: AudioTimelineCanvas(
+              spectrogram: _spectrogram!,
+              detections: detections,
+              speciesNamesByUuid: speciesNames,
+              playheadSec: playheadSec,
+              selectedDetectionUuid: _selectedDetectionUuid,
+              interactionMode: _interactionMode,
+              onSeekSec: (sec) {
+                ref
+                    .read(audioPlaybackProvider.notifier)
+                    .seek(Duration(milliseconds: (sec * 1000).round()));
+              },
+              onSelectDetection: (det) =>
+                  _openVerifyModal(det, recording, speciesCatalog),
+              onRegionSelected: (sel) =>
+                  _handleManualRegionSelected(sel, recording, speciesCatalog),
+              onWheelZoom: (deltaY, anchorFrac) {
+                final stepDelta = deltaY < 0 ? 1 : -1;
+                _setZoomStep(
+                  _zoomStepIndex + stepDelta,
+                  anchorFraction: anchorFrac,
+                );
+              },
+              onFreqWheelZoom: (deltaY, anchorFreqFrac) {
+                final stepDelta = deltaY < 0 ? 1 : -1;
+                _setFreqZoomStep(
+                  _freqZoomStepIndex + stepDelta,
+                  anchorFreqFraction: anchorFreqFrac,
+                );
+              },
+              onWheelPan: (delta) {
+                _panByFractionDelta(delta > 0 ? 0.15 : -0.15);
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -699,6 +852,16 @@ class _AnalysisWorkspaceScreenState
     final spanLabel = windowMs < 1000
         ? '$windowMs ms'
         : '${(_currentWindowSpanSec).toStringAsFixed(2)} s';
+
+    final freqSteps = _freqZoomSteps;
+    final freqIdx = _freqZoomStepIndex.clamp(0, freqSteps.length - 1);
+    final freqZoomVal = freqSteps[freqIdx];
+    final freqZoomLabel = freqZoomVal == freqZoomVal.roundToDouble()
+        ? '${freqZoomVal.round()}x'
+        : '${freqZoomVal.toStringAsFixed(1)}x';
+    final minKhz = (_currentMinFreqHz / 1000.0).toStringAsFixed(1);
+    final maxKhz = (_currentMaxFreqHz / 1000.0).toStringAsFixed(1);
+    final freqBandLabel = '$minKhz–$maxKhz kHz';
 
     return Card(
       elevation: 0,
@@ -731,7 +894,7 @@ class _AnalysisWorkspaceScreenState
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 DropdownButton<double>(
                   value: playback.speed,
                   items: const [
@@ -751,9 +914,14 @@ class _AnalysisWorkspaceScreenState
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.zoom_out, size: 18),
+                const Text(
+                  'Time',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.zoom_out, size: 16),
                 SizedBox(
-                  width: 190,
+                  width: 135,
                   child: Slider(
                     value: currentIdx.toDouble(),
                     min: 0,
@@ -763,20 +931,52 @@ class _AnalysisWorkspaceScreenState
                     onChanged: (v) => _setZoomStep(v.round()),
                   ),
                 ),
-                const Icon(Icons.zoom_in, size: 18),
-                const SizedBox(width: 8),
+                const Icon(Icons.zoom_in, size: 16),
+                const SizedBox(width: 4),
                 Text(
                   '$zoomLabel ($spanLabel)',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 12,
+                    fontSize: 11.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Freq',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.zoom_out, size: 16),
+                SizedBox(
+                  width: 115,
+                  child: Slider(
+                    value: freqIdx.toDouble(),
+                    min: 0,
+                    max: math.max(1, freqSteps.length - 1).toDouble(),
+                    divisions: math.max(1, freqSteps.length - 1),
+                    label: '$freqZoomLabel ($freqBandLabel)',
+                    onChanged: (v) => _setFreqZoomStep(v.round()),
+                  ),
+                ),
+                const Icon(Icons.zoom_in, size: 16),
+                const SizedBox(width: 4),
+                Text(
+                  '$freqZoomLabel ($freqBandLabel)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11.5,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
             Text(
-              'Shift+Drag: Select call • Space: Play/Pause',
+              'Scroll waveform: Time zoom • Scroll spectrogram: Freq zoom • Space: Play/Pause',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -794,6 +994,7 @@ class _AnalysisWorkspaceScreenState
     required Map<String, String> speciesNames,
     required List<SpeciesProfile> speciesCatalog,
     required SpeciesProfile? selectedSpecies,
+    required PlaybackSnapshot playback,
   }) {
     return Card(
       elevation: 0,
@@ -825,7 +1026,7 @@ class _AnalysisWorkspaceScreenState
                 DropdownMenuItem(
                     value: 'known', child: Text('Known Calls (Green)')),
                 DropdownMenuItem(
-                    value: 'unknown', child: Text('Unknown Calls (Amber)')),
+                    value: 'unknown', child: Text('Unknown Calls (Orange)')),
                 DropdownMenuItem(
                     value: 'confirmed', child: Text('Confirmed Only')),
                 DropdownMenuItem(value: 'rejected', child: Text('Rejected')),
@@ -840,7 +1041,7 @@ class _AnalysisWorkspaceScreenState
                   ? const Center(child: Text('No segments match filter.'))
                   : ListView.separated(
                       itemCount: filteredDetections.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      separatorBuilder: (_, __) => const SizedBox(height: 4),
                       itemBuilder: (context, index) {
                         final d = filteredDetections[index];
                         final isUnknown = d.labelStatus == 'unknown_frog' ||
@@ -851,41 +1052,97 @@ class _AnalysisWorkspaceScreenState
                         final timeLabel =
                             '${(d.startMs / 1000.0).toStringAsFixed(2)}s – '
                             '${(d.endMs / 1000.0).toStringAsFixed(2)}s';
+                        final isSelected =
+                            d.detectionUuid == _selectedDetectionUuid;
+                        final statusColor = detectionStatusColor(
+                          d.labelStatus,
+                          speciesUuid: d.speciesUuid,
+                        );
+                        final statusIcon = detectionStatusIcon(
+                          d.labelStatus,
+                          speciesUuid: d.speciesUuid,
+                        );
+                        final isPlayingThis = isSelected && playback.isPlaying;
 
-                        return ListTile(
-                          dense: true,
-                          selected: d.detectionUuid == _selectedDetectionUuid,
-                          leading: Icon(
-                            isUnknown ? Icons.help_outline : Icons.check_circle,
-                            color: isUnknown
-                                ? const Color(0xFFD97706)
-                                : const Color(0xFF16A34A),
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer
+                                    .withValues(alpha: 0.55)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant
+                                      .withValues(alpha: 0.5),
+                              width: isSelected ? 1.5 : 1.0,
+                            ),
                           ),
-                          title: Text(name, overflow: TextOverflow.ellipsis),
-                          subtitle: Text('$timeLabel • ${d.labelStatus}'),
-                          onTap: () {
-                            setState(
-                              () => _selectedDetectionUuid = d.detectionUuid,
-                            );
-                            if (_zoomFactor > 1.0) {
-                              _centerViewportOnSec(
-                                (d.startMs + d.endMs) / 2000.0,
+                          child: ListTile(
+                            dense: true,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            leading: Icon(
+                              isPlayingThis
+                                  ? Icons.pause_circle_filled
+                                  : statusIcon,
+                              color: statusColor,
+                            ),
+                            title: Text(
+                              name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '$timeLabel • ${detectionStatusLabel(d.labelStatus, speciesUuid: d.speciesUuid)}',
+                              style: TextStyle(
+                                color: statusColor.withValues(alpha: 0.85),
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                            onTap: () {
+                              if (isSelected && playback.isPlaying) {
+                                ref
+                                    .read(audioPlaybackProvider.notifier)
+                                    .pause();
+                                return;
+                              }
+                              setState(
+                                () => _selectedDetectionUuid = d.detectionUuid,
                               );
-                            }
-                            ref
-                                .read(audioPlaybackProvider.notifier)
-                                .playSegment(
-                                  Duration(milliseconds: d.startMs),
-                                  Duration(milliseconds: d.endMs),
+                              if (_zoomFactor > 1.0) {
+                                _centerViewportOnSec(
+                                  (d.startMs + d.endMs) / 2000.0,
                                 );
-                          },
-                          trailing: IconButton(
-                            tooltip: 'Verify / Re-Label',
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            onPressed: () => _openVerifyModal(
-                              d,
-                              recording,
-                              speciesCatalog,
+                              }
+                              ref
+                                  .read(audioPlaybackProvider.notifier)
+                                  .playSegment(
+                                    Duration(milliseconds: d.startMs),
+                                    Duration(milliseconds: d.endMs),
+                                  );
+                            },
+                            trailing: IconButton(
+                              tooltip: 'Verify / Re-Label',
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () => _openVerifyModal(
+                                d,
+                                recording,
+                                speciesCatalog,
+                              ),
                             ),
                           ),
                         );
@@ -928,6 +1185,71 @@ class _AnalysisWorkspaceScreenState
     final ms = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
     return '$m:$s.$ms';
   }
+}
+
+/// Custom horizontally elongated range-selection bracket icon (`|----|`)
+/// so the "Select Call" toggle reads as a time-span selector rather than a camera snapshot.
+class _SelectRangeIcon extends StatelessWidget {
+  const _SelectRangeIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
+    return SizedBox(
+      width: 22,
+      height: 14,
+      child: CustomPaint(
+        painter: _SelectRangeIconPainter(color),
+      ),
+    );
+  }
+}
+
+class _SelectRangeIconPainter extends CustomPainter {
+  const _SelectRangeIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    // Left vertical bar (with subtle inward ticks)
+    canvas.drawLine(
+      const Offset(1.5, 1.5),
+      Offset(1.5, size.height - 1.5),
+      paint,
+    );
+    canvas.drawLine(const Offset(1.5, 1.5), const Offset(4.5, 1.5), paint);
+    canvas.drawLine(
+      Offset(1.5, size.height - 1.5),
+      Offset(4.5, size.height - 1.5),
+      paint,
+    );
+
+    // Right vertical bar (with subtle inward ticks)
+    final r = size.width - 1.5;
+    canvas.drawLine(Offset(r, 1.5), Offset(r, size.height - 1.5), paint);
+    canvas.drawLine(Offset(r - 3.0, 1.5), Offset(r, 1.5), paint);
+    canvas.drawLine(
+      Offset(r - 3.0, size.height - 1.5),
+      Offset(r, size.height - 1.5),
+      paint,
+    );
+
+    // Horizontal dashed/span line across the middle
+    final midY = size.height / 2;
+    canvas.drawLine(Offset(4.5, midY), Offset(r - 3.0, midY), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SelectRangeIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// Full-width YouTube / Kaleidoscope-style timeline scrubber & viewport pan bar.

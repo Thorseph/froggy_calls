@@ -167,6 +167,19 @@ void main() {
       expect(msSpec.endSec - msSpec.startSec, closeTo(0.05, 0.005));
       expect(msSpec.waveform.bucketCount, engine.waveformBuckets);
 
+      // Vertical frequency zoom slice (1500-2500 Hz) zooms spectrogram bins & labels.
+      final freqZoomSpec = await engine.computeForFileWindow(
+        metadata: meta,
+        windowStartSec: 0.5,
+        windowEndSec: 2.5,
+        windowMinFreqHz: 1500,
+        windowMaxFreqHz: 2500,
+      );
+      expect(freqZoomSpec.columns, isNotEmpty);
+      expect(freqZoomSpec.minFreqHz, closeTo(1500, 1));
+      expect(freqZoomSpec.maxFreqHz, closeTo(2500, 1));
+      expect(freqZoomSpec.fullMaxFreqHz, closeTo(8000, 1));
+
       final clip = File(p.join(tempDir.path, 'clipped_1s.wav'));
       await engine.clipWavSegment(
         metadata: meta,

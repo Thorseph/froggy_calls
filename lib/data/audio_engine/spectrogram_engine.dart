@@ -28,18 +28,22 @@ class SpectrogramData {
     required this.columns,
     required this.freqBins,
     required this.sampleRateHz,
+    this.minFreqHz = 0.0,
     required this.maxFreqHz,
+    double? fullMaxFreqHz,
     required this.startSec,
     required this.endSec,
     required this.waveform,
-  });
+  }) : fullMaxFreqHz = fullMaxFreqHz ?? maxFreqHz;
 
   /// Normalized intensity `[0.0, 1.0]` per time column, each containing
-  /// [freqBins] floats ordered from low frequency (`0 Hz`) to [maxFreqHz].
+  /// [freqBins] floats ordered from [minFreqHz] to [maxFreqHz].
   final List<Float32List> columns;
   final int freqBins;
   final int sampleRateHz;
+  final double minFreqHz;
   final double maxFreqHz;
+  final double fullMaxFreqHz;
   final double startSec;
   final double endSec;
   final WaveformEnvelope waveform;
@@ -61,11 +65,14 @@ class SpectrogramEngine {
   final double displayMaxFreqHz;
 
   /// Computes a spectrogram + waveform window for `[windowStartSec, windowEndSec]`
-  /// directly from an audio file in a background Isolate.
+  /// and frequency slice `[windowMinFreqHz, windowMaxFreqHz]` directly from an
+  /// audio file in a background Isolate.
   Future<SpectrogramData> computeForFileWindow({
     required InspectedAudioMetadata metadata,
     double windowStartSec = 0.0,
     double? windowEndSec,
+    double windowMinFreqHz = 0.0,
+    double? windowMaxFreqHz,
   }) async {
     final totalDurationSec = (metadata.durationMs ?? 30000) / 1000.0;
     final clampedStart = windowStartSec.clamp(0.0, totalDurationSec);
@@ -110,6 +117,8 @@ class SpectrogramEngine {
           sampleRateHz: metadata.sampleRateHz!,
           startSec: clampedStart,
           endSec: clampedEnd,
+          windowMinFreqHz: windowMinFreqHz,
+          windowMaxFreqHz: windowMaxFreqHz,
           cfg: cfg,
         );
       }
@@ -125,6 +134,8 @@ class SpectrogramEngine {
         sampleRateHz: metadata.sampleRateHz ?? 22050,
         startSec: clampedStart,
         endSec: clampedEnd,
+        windowMinFreqHz: windowMinFreqHz,
+        windowMaxFreqHz: windowMaxFreqHz,
         cfg: cfg,
       );
     });
@@ -136,6 +147,8 @@ class SpectrogramEngine {
     required int sampleRateHz,
     double startSec = 0.0,
     double? endSec,
+    double windowMinFreqHz = 0.0,
+    double? windowMaxFreqHz,
   }) {
     final resolvedEnd = endSec ?? (startSec + samples.length / sampleRateHz);
     return _computeFromMonoSamples(
@@ -143,6 +156,8 @@ class SpectrogramEngine {
       sampleRateHz: sampleRateHz,
       startSec: startSec,
       endSec: resolvedEnd,
+      windowMinFreqHz: windowMinFreqHz,
+      windowMaxFreqHz: windowMaxFreqHz,
       cfg: _SpectrogramConfig(
         fftSize: fftSize,
         maxDisplayColumns: maxDisplayColumns,
@@ -343,6 +358,8 @@ SpectrogramData _computeFromMonoSamples({
   required int sampleRateHz,
   required double startSec,
   required double endSec,
+  double windowMinFreqHz = 0.0,
+  double? windowMaxFreqHz,
   required _SpectrogramConfig cfg,
 }) {
   final waveform = _computeWaveform(
@@ -353,18 +370,34 @@ SpectrogramData _computeFromMonoSamples({
   );
 
   final nyquist = sampleRateHz / 2.0;
-  final effectiveMaxFreq = math.min(cfg.displayMaxFreqHz, nyquist);
+  final fullMaxFreq = math.min(cfg.displayMaxFreqHz, nyquist);
+  final minSpanHz = math.min(250.0, fullMaxFreq);
+  final viewMinFreq =
+      windowMinFreqHz.clamp(0.0, math.max(0.0, fullMaxFreq - minSpanHz));
+  final viewMaxFreq = (windowMaxFreqHz ?? fullMaxFreq).clamp(
+    math.min(fullMaxFreq, viewMinFreq + minSpanHz),
+    fullMaxFreq,
+  );
+  final freqZoomRatio = fullMaxFreq / math.max(1.0, viewMaxFreq - viewMinFreq);
 
-  // Adapt FFT window size for tight millisecond zoom windows so short clips
-  // still yield crisp horizontal time resolution.
+  // Adapt FFT size: boost frequency resolution when zoomed into a narrow Hz
+  // band, and shrink for tight millisecond time windows.
   var effectiveFftSize = cfg.fftSize;
+  if (freqZoomRatio >= 3.5 && samples.length >= 2048) {
+    effectiveFftSize = math.max(effectiveFftSize, 2048);
+  } else if (freqZoomRatio >= 1.5 && samples.length >= 1024) {
+    effectiveFftSize = math.max(effectiveFftSize, 1024);
+  }
   while (effectiveFftSize > 128 && samples.length < effectiveFftSize * 2) {
     effectiveFftSize ~/= 2;
   }
 
   final halfBins = effectiveFftSize ~/ 2;
-  final maxBin =
-      ((effectiveMaxFreq / nyquist) * halfBins).round().clamp(8, halfBins);
+  final startBin =
+      ((viewMinFreq / nyquist) * halfBins).floor().clamp(0, halfBins - 2);
+  final endBin =
+      ((viewMaxFreq / nyquist) * halfBins).ceil().clamp(startBin + 2, halfBins);
+  final visibleBins = endBin - startBin;
 
   if (samples.length < effectiveFftSize) {
     final padded = Float64List(effectiveFftSize);
@@ -381,10 +414,10 @@ SpectrogramData _computeFromMonoSamples({
 
   stft.run(samples, (Float64x2List freq) {
     final mags = freq.discardConjugates().magnitudes();
-    final col = Float32List(maxBin);
-    for (var b = 0; b < maxBin; b++) {
+    final col = Float32List(visibleBins);
+    for (var b = 0; b < visibleBins; b++) {
       // Convert magnitude to compressed dB scale [0.0, 1.0].
-      final db = 20.0 * math.log(mags[b] + 1e-6) / math.ln10;
+      final db = 20.0 * math.log(mags[startBin + b] + 1e-6) / math.ln10;
       col[b] = ((db + 40.0) / 80.0).clamp(0.0, 1.0);
     }
     rawFrames.add(col);
@@ -407,9 +440,11 @@ SpectrogramData _computeFromMonoSamples({
 
   return SpectrogramData(
     columns: displayCols,
-    freqBins: maxBin,
+    freqBins: visibleBins,
     sampleRateHz: sampleRateHz,
-    maxFreqHz: effectiveMaxFreq,
+    minFreqHz: viewMinFreq.toDouble(),
+    maxFreqHz: viewMaxFreq.toDouble(),
+    fullMaxFreqHz: fullMaxFreq.toDouble(),
     startSec: startSec,
     endSec: endSec,
     waveform: waveform,

@@ -90,12 +90,22 @@ List<_DetectionGeometry> _computeDetectionGeometries({
   required Map<String, String> speciesNamesByUuid,
 }) {
   final spanSec = (spectrogram.endSec - spectrogram.startSec).clamp(0.001, 1e9);
+  final viewMinHz = spectrogram.minFreqHz;
+  final viewMaxHz = spectrogram.maxFreqHz;
+  final freqSpanHz = (viewMaxHz - viewMinHz).clamp(1.0, 1e9);
   final geometries = <_DetectionGeometry>[];
+  final placedTagRects = <Rect>[];
 
   for (final d in detections) {
     final dStartSec = d.startMs / 1000.0;
     final dEndSec = d.endMs / 1000.0;
     if (dEndSec < spectrogram.startSec || dStartSec > spectrogram.endSec) {
+      continue;
+    }
+
+    final rawMinHz = d.minFreqHz ?? 0.0;
+    final rawMaxHz = d.maxFreqHz ?? spectrogram.fullMaxFreqHz;
+    if (rawMaxHz < viewMinHz || rawMinHz > viewMaxHz) {
       continue;
     }
 
@@ -111,19 +121,15 @@ List<_DetectionGeometry> _computeDetectionGeometries({
             )
             .toDouble();
 
-    final minHz =
-        (d.minFreqHz ?? 0).clamp(0.0, spectrogram.maxFreqHz).toDouble();
-    final maxHz = (d.maxFreqHz ?? spectrogram.maxFreqHz)
-        .clamp(
-          math.min(minHz + 100.0, spectrogram.maxFreqHz),
-          spectrogram.maxFreqHz,
-        )
+    final clampedMinHz = rawMinHz.clamp(viewMinHz, viewMaxHz).toDouble();
+    final clampedMaxHz = rawMaxHz
+        .clamp(math.min(clampedMinHz + 20.0, viewMaxHz), viewMaxHz)
         .toDouble();
 
-    final top =
-        specRect.bottom - (maxHz / spectrogram.maxFreqHz) * specRect.height;
-    final bottom =
-        specRect.bottom - (minHz / spectrogram.maxFreqHz) * specRect.height;
+    final top = specRect.bottom -
+        ((clampedMaxHz - viewMinHz) / freqSpanHz) * specRect.height;
+    final bottom = specRect.bottom -
+        ((clampedMinHz - viewMinHz) / freqSpanHz) * specRect.height;
 
     final box = Rect.fromLTRB(left, top, right, bottom);
     final isUnknown = d.labelStatus == 'unknown_frog' || d.speciesUuid == null;
@@ -131,15 +137,23 @@ List<_DetectionGeometry> _computeDetectionGeometries({
         ? 'UNKNOWN_FROG'
         : (speciesNamesByUuid[d.speciesUuid] ?? 'Known Call');
     final approxTagWidth = (label.length * 6.8 + 12).clamp(48.0, 228.0);
-    final tagRect = Rect.fromLTWH(
-      box.left,
-      (box.top - 16).clamp(specRect.top, specRect.bottom - 16),
-      approxTagWidth,
-      15,
-    );
+    var tagTop =
+        (box.top - 16).clamp(specRect.top, specRect.bottom - 16).toDouble();
+    var candidateTag = Rect.fromLTWH(box.left, tagTop, approxTagWidth, 15);
+
+    // Stack overlapping label tags vertically so overlapping calls remain clickable.
+    var attempts = 0;
+    while (attempts < 6 &&
+        placedTagRects.any((existing) => existing.overlaps(candidateTag))) {
+      tagTop =
+          (tagTop + 17).clamp(specRect.top, specRect.bottom - 16).toDouble();
+      candidateTag = Rect.fromLTWH(box.left, tagTop, approxTagWidth, 15);
+      attempts++;
+    }
+    placedTagRects.add(candidateTag);
 
     geometries.add(
-      _DetectionGeometry(detection: d, box: box, tagRect: tagRect),
+      _DetectionGeometry(detection: d, box: box, tagRect: candidateTag),
     );
   }
 
@@ -150,7 +164,7 @@ List<_DetectionGeometry> _computeDetectionGeometries({
 /// - Direct mouse click & drag scrubbing (YouTube / Kaleidoscope Pro / BirdNET style)
 /// - Strict 2D detection box hit-testing (only opens call modal when clicking inside the box)
 /// - Manual time-frequency region selection (toggle mode or Shift+Drag)
-/// - Millisecond-precision time axis ticks and scroll-wheel zoom
+/// - Independent hover-aware mouse-wheel zoom (Time on waveform/axis, Frequency on spectrogram)
 class AudioTimelineCanvas extends StatefulWidget {
   const AudioTimelineCanvas({
     super.key,
@@ -164,6 +178,7 @@ class AudioTimelineCanvas extends StatefulWidget {
     this.onSelectDetection,
     this.onRegionSelected,
     this.onWheelZoom,
+    this.onFreqWheelZoom,
     this.onWheelPan,
   });
 
@@ -177,6 +192,8 @@ class AudioTimelineCanvas extends StatefulWidget {
   final ValueChanged<Detection>? onSelectDetection;
   final ValueChanged<ManualRegionSelection>? onRegionSelected;
   final void Function(double deltaY, double anchorFraction)? onWheelZoom;
+  final void Function(double deltaY, double anchorFreqFraction)?
+      onFreqWheelZoom;
   final ValueChanged<double>? onWheelPan;
 
   @override
@@ -205,7 +222,10 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
 
   double _yToFreqHz(double dy, Rect specRect) {
     final norm = ((specRect.bottom - dy) / specRect.height).clamp(0.0, 1.0);
-    return norm * widget.spectrogram.maxFreqHz;
+    final freqSpan =
+        (widget.spectrogram.maxFreqHz - widget.spectrogram.minFreqHz)
+            .clamp(1.0, 1e9);
+    return widget.spectrogram.minFreqHz + norm * freqSpan;
   }
 
   @override
@@ -222,13 +242,20 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
             if (event is PointerScrollEvent) {
               final deltaY = event.scrollDelta.dy;
               final deltaX = event.scrollDelta.dx;
+              final localPos = event.localPosition;
               if (deltaX.abs() > deltaY.abs()) {
                 widget.onWheelPan?.call(deltaX);
               } else if (_shiftHeld) {
                 widget.onWheelPan?.call(deltaY);
+              } else if (metrics.specRect.contains(localPos) &&
+                  widget.onFreqWheelZoom != null) {
+                final anchorFreqFrac =
+                    ((metrics.specRect.bottom - localPos.dy) /
+                            metrics.specRect.height)
+                        .clamp(0.0, 1.0);
+                widget.onFreqWheelZoom?.call(deltaY, anchorFreqFrac);
               } else {
-                final anchorFrac =
-                    (event.localPosition.dx / width).clamp(0.0, 1.0);
+                final anchorFrac = (localPos.dx / width).clamp(0.0, 1.0);
                 widget.onWheelZoom?.call(deltaY, anchorFrac);
               }
             }
@@ -522,11 +549,13 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
 
       final Color baseColor;
       if (isRejected) {
-        baseColor = const Color(0xFF94A3B8);
+        baseColor = const Color(0xFFEF4444); // Red = Rejected
       } else if (isUnknown) {
-        baseColor = const Color(0xFFF59E0B); // Amber = Unknown
+        baseColor = const Color(0xFFF97316); // Orange = Unknown
+      } else if (d.labelStatus == 'suggested') {
+        baseColor = const Color(0xFFEAB308); // Yellow = Suggested
       } else {
-        baseColor = const Color(0xFF22C55E); // Green = Known
+        baseColor = const Color(0xFF22C55E); // Green = Confirmed
       }
 
       canvas.drawRect(
@@ -558,8 +587,8 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
       )..layout(maxWidth: (box.width - 4).clamp(40.0, 220.0));
 
       final tagRect = Rect.fromLTWH(
-        box.left,
-        (box.top - 16).clamp(specRect.top, specRect.bottom - 16),
+        g.tagRect.left,
+        g.tagRect.top,
         tp.width + 8,
         15,
       );
@@ -619,14 +648,16 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
     var label =
         '${_formatAxisMs(startMs)} – ${_formatAxisMs(endMs)} ($durMs ms)';
     if (inSpec && (bottom - top) >= 6.0) {
-      final minHz =
-          (((metrics.specRect.bottom - bottom) / metrics.specRect.height) *
-                  spectrogram.maxFreqHz)
-              .round();
-      final maxHz =
-          (((metrics.specRect.bottom - top) / metrics.specRect.height) *
-                  spectrogram.maxFreqHz)
-              .round();
+      final freqSpan =
+          (spectrogram.maxFreqHz - spectrogram.minFreqHz).clamp(1.0, 1e9);
+      final minHz = (spectrogram.minFreqHz +
+              ((metrics.specRect.bottom - bottom) / metrics.specRect.height) *
+                  freqSpan)
+          .round();
+      final maxHz = (spectrogram.minFreqHz +
+              ((metrics.specRect.bottom - top) / metrics.specRect.height) *
+                  freqSpan)
+          .round();
       label = '$label • $minHz–$maxHz Hz';
     }
 
@@ -658,10 +689,17 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
   }
 
   void _paintFrequencyLabels(Canvas canvas, Rect specRect) {
-    final steps = [0.25, 0.5, 0.75, 1.0];
+    final freqSpan =
+        (spectrogram.maxFreqHz - spectrogram.minFreqHz).clamp(1.0, 1e9);
+    final steps = [0.0, 0.25, 0.5, 0.75, 1.0];
     for (final frac in steps) {
       final y = specRect.bottom - frac * specRect.height;
-      final khz = (spectrogram.maxFreqHz * frac / 1000.0).toStringAsFixed(1);
+      final hz = spectrogram.minFreqHz + freqSpan * frac;
+      final freqText = freqSpan <= 1500
+          ? '${hz.round()}Hz'
+          : (freqSpan <= 3000
+              ? '${(hz / 1000.0).toStringAsFixed(2)}kHz'
+              : '${(hz / 1000.0).toStringAsFixed(1)}kHz');
       canvas.drawLine(
         Offset(0, y),
         Offset(specRect.width, y),
@@ -669,20 +707,20 @@ class _SpectrogramAndWaveformPainter extends CustomPainter {
       );
       final tp = TextPainter(
         text: TextSpan(
-          text: '${khz}kHz',
+          text: freqText,
           style: TextStyle(
             fontFamily: 'Roboto',
-            color: Colors.white.withValues(alpha: 0.78),
+            color: Colors.white.withValues(alpha: 0.82),
             fontSize: 10,
             fontWeight: FontWeight.w500,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(
-        canvas,
-        Offset(6, (y + 2).clamp(specRect.top, specRect.bottom - 14)),
-      );
+      final labelY = frac == 0.0
+          ? specRect.bottom - 14
+          : (y + 2).clamp(specRect.top, specRect.bottom - 14).toDouble();
+      tp.paint(canvas, Offset(6, labelY));
     }
   }
 

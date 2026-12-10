@@ -81,6 +81,13 @@ class _VerifyDetectionDialogState extends ConsumerState<VerifyDetectionDialog> {
           reviewerNotes: _notesController.text.trim(),
         );
 
+    // If rejected or unmarked as a known species, remove linked audio samples.
+    if (effectiveStatus == 'rejected' || isUnknown) {
+      await ref
+          .read(speciesRepositoryProvider)
+          .deleteAudioSamplesByDetection(widget.detection.detectionUuid);
+    }
+
     // Optionally add the clipped call directly into the frog's Audio Library.
     final clipPath = widget.clippedExemplarRelPath;
     if (_saveToSpeciesLibrary &&
@@ -120,6 +127,9 @@ class _VerifyDetectionDialogState extends ConsumerState<VerifyDetectionDialog> {
 
   Future<void> _deleteDetection() async {
     setState(() => _isSaving = true);
+    await ref
+        .read(speciesRepositoryProvider)
+        .deleteAudioSamplesByDetection(widget.detection.detectionUuid);
     await ref
         .read(recordingRepositoryProvider)
         .deleteDetection(widget.detection.detectionUuid);
@@ -364,6 +374,14 @@ class _VerifyDetectionDialogState extends ConsumerState<VerifyDetectionDialog> {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Text(
+                'Click outside this window to cancel without saving changes.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontStyle: FontStyle.italic,
+                    ),
+              ),
             ],
           ),
         ),
@@ -378,10 +396,6 @@ class _VerifyDetectionDialogState extends ConsumerState<VerifyDetectionDialog> {
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
           ),
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-          child: Text(widget.isNewlyCreatedManual ? 'Discard' : 'Cancel'),
-        ),
         FilledButton(
           onPressed: _isSaving ? null : _save,
           child: const Text('Save Verification'),

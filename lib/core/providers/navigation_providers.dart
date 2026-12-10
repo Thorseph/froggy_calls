@@ -15,6 +15,11 @@ final selectedNavTabProvider = StateProvider<AppNavTab>(
 
 final activeRecordingUuidProvider = StateProvider<String?>((ref) => null);
 
+/// Optional detection UUID to highlight (without auto-playing) when jumping
+/// from the Library screen into the Analysis Workspace.
+final pendingSelectedDetectionUuidProvider =
+    StateProvider<String?>((ref) => null);
+
 final selectedSpeciesUuidProvider = StateProvider<String?>((ref) => null);
 
 final selectedUserGuideSlugProvider = StateProvider<String>(

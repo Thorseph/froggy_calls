@@ -604,6 +604,35 @@ class SpeciesRepository {
     });
   }
 
+  /// Unstars all featured audio samples for [speciesUuid] so none are featured
+  /// until the biologist stars another sample.
+  Future<void> unfeatureAudioSamples(String speciesUuid) {
+    return _db.transaction(() async {
+      final now = DateTime.now().toUtc();
+      await (_db.update(_db.speciesAudioSamples)
+            ..where((t) => t.speciesUuid.equals(speciesUuid)))
+          .write(const SpeciesAudioSamplesCompanion(isFeatured: Value(false)));
+      await (_db.update(_db.speciesProfiles)
+            ..where((t) => t.speciesUuid.equals(speciesUuid)))
+          .write(
+        SpeciesProfilesCompanion(
+          referenceAudioRelPath: const Value(null),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  /// Removes any audio samples linked to [detectionUuid].
+  Future<void> deleteAudioSamplesByDetection(String detectionUuid) async {
+    final matches = await (_db.select(_db.speciesAudioSamples)
+          ..where((t) => t.sourceDetectionUuid.equals(detectionUuid)))
+        .get();
+    for (final sample in matches) {
+      await deleteAudioSample(sample.sampleUuid);
+    }
+  }
+
   /// Removes a sample from a species' audio library and reassigns the featured
   /// snippet if the deleted clip was featured.
   Future<void> deleteAudioSample(String sampleUuid) {
