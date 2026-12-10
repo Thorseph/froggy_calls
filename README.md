@@ -13,16 +13,17 @@ Froggy Calls is a cross-platform desktop application built with Flutter, modeled
 
 ---
 
-## ✨ Key Features (v1.0 Windows Desktop MVP)
+## ✨ Key Features (v1.1 Windows Desktop)
 
-*   **Audio Ingestion (Up to 512 MB per file):** Drag-and-drop `WAV`, `MP3`, `FLAC`, or `OGG` recordings with automatic timestamp/GPS parsing and an offline **Audacity splitting tutorial** for larger multi-hour files.
-*   **Interactive Waveform & Spectrogram:** Smooth, 60 FPS background-computed visualization with color-coded call highlights (**Green = Known**, **Amber = Unknown**) and a clickable Segment Jump List.
-*   **BirdNET-Style Editable Species Catalog:**
-    *   Browse frog profiles with reference photos, frequency bands, habitat notes, and exemplar audio.
+*   **Persistent Offline Audio Library (Up to 512 MB per file):** Drag-and-drop `WAV`, `MP3`, `FLAC`, or `OGG` recordings with automatic header/GPS inspection, managed local audio persistence under `media/recordings/` (so moving or deleting original files won't break your library), expandable color-coded **Calls** dropdowns on each recording card, and an offline **Audacity splitting tutorial** for larger multi-hour files.
+*   **Interactive Waveform & Millisecond/Frequency-Zoom Spectrogram:** Smooth, 60 FPS background-computed visualization with direct mouse scrubbing, full-width overview/viewport bar, independent **Time** (down to `50 ms`) and **Freq** (down to `500 Hz`) zoom sliders, y-axis drag panning on zoomed spectrograms, hover-aware scroll-wheel zoom, **Select Call (`|----|`) / Shift+Drag** manual call labeling, strict 2D box hit-testing, and status color coding (**Green = Confirmed**, **Yellow = Suggested**, **Orange = Unknown**, **Red = Rejected**).
+*   **BirdNET-Style Editable Species Catalog & Per-Species Sample Libraries:**
+    *   Browse frog profiles with italicized scientific names, reference photos, frequency bands, habitat notes, and a **Play Featured Snippet** button.
+    *   **Per-Species Sample Library:** Preview up to 3 samples on each frog card and open **Sample Library** to manage all clipped calls and multi-file audio uploads, star/unstar a featured snippet, or remove samples with confirmation.
     *   **Manual Species Builder:** Create, edit, or archive frog profiles directly in-app, or **Promote an Unknown Call** straight into a new species entry.
     *   **Standardized Species Packs (`.frogpack.zip` & CSV):** Bulk-import or share regional catalogs using Excel/R-friendly CSV templates (`assets/templates/species_template.csv`) or self-contained `.frogpack.zip` archives.
 *   **100% Offline-First & Archival:** Stores structured data in an open **SQLite** database alongside a managed `media/` folder and rotating `logs/` under `%LOCALAPPDATA%\FroggyCalls\`, with one-click **Full Workspace (`.zip`) Backups** and **CSV/JSON** exports.
-*   **Pluggable Audio-Matching Engine:** Ships with a deterministic offline **Mock Engine** in `v1.0` and a documented `AudioAnalysisPort` (`API_CONTRACT.md`) ready for local HTTP/REST or ML models.
+*   **Pluggable Audio-Matching Engine:** Ships with a deterministic offline **Mock Engine** and a documented `AudioAnalysisPort` (`API_CONTRACT.md`) ready for local HTTP/REST or ML models.
 
 ---
 

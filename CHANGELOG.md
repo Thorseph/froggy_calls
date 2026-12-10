@@ -14,6 +14,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.4] — Documentation Sync
+### Changed
+*   Updated in-app and downloadable Biologist User Guides (`00_QUICKSTART.md`, `02_REVIEWING_CALLS.md`, `04_FAQ_AND_BACKUPS.md`, `05_MANAGING_SPECIES_CATALOG.md`), `README.md`, and `CHANGELOG.md` to document all `v1.1.0`–`v1.1.3` acoustic workspace, Sample Library, and local audio persistence features.
+
+---
+
+## [1.1.3] — Workspace Control Bar Polish
+### Changed
+*   Aligned both **Time** and **Freq** zoom sliders vertically on the right side of the Workspace transport bar, placing playback controls top-left and shortcut instructions bottom-left without narrow-window overflow.
+
+---
+
+## [1.1.2] — Spectrogram Y-Axis Drag Panning & Local Audio Persistence
+### Added
+*   **Y-Axis Spectrogram Drag Panning:** Drag vertically inside a frequency-zoomed spectrogram (or along the left frequency axis) for 1:1 grab-and-drag frequency panning while preserving horizontal x-axis playhead scrubbing.
+*   **Persistent Local Library Audio Storage:** Imported recordings are copied into `%LOCALAPPDATA%\FroggyCalls\media\recordings\` via `MediaStore.importLibraryRecordingFile()` so recordings persist even if original external files are moved or deleted, and are included in `.zip` workspace backups. Deleting a recording cleans up its managed copy; legacy entries with missing external files display a **Missing File** warning chip.
+
+---
+
+## [1.1.1] — Independent Frequency Zoom, Sample Library Modal & Library Calls Dropdown
+### Added
+*   **Independent Frequency Zoom & Pan:** Added vertical spectrogram frequency-slice rendering (`minFreqHz`–`maxFreqHz`) down to a **500 Hz** band with adaptive high-resolution FFT bins (up to 2048), dynamic `kHz`/`Hz` labels, hover-aware mouse-wheel zooming (waveform = Time, spectrogram = Frequency), vertical frequency pan bar, and async recompute sequencing.
+*   **Species Guide Sample Library Modal & 3-Sample Card Cap:** Capped frog cards to 3 inline samples and replaced the button with **Sample Library**, listing all samples with multi-file whole-audio upload, play/pause, star/unstar (max 1 featured snippet with brief auto-dismissing warning), and Verify/Re-Label removal confirmation.
+*   **Library Expandable Calls Dropdown:** Added collapsible `Calls (N)` dropdowns on Library recording cards with status color coding; clicking a call jumps to it highlighted in the Workspace without auto-playing.
+### Changed
+*   Updated Workspace right sidebar: clicking a playing sample pauses instead of restarting; clearly highlighted selected rows; standardized status colors (**Confirmed** = green, **Suggested** = yellow, **Unknown** = orange, **Rejected** = red); stacked overlapping spectrogram label tags; replaced the Verify dialog's extra Cancel button with a bottom click-outside note; replaced the **Select Call** icon with a custom horizontally elongated `|----|` range-bracket icon.
+
+---
+
+## [1.1.0] — Post-UAT Acoustic Workspace & Per-Species Audio Library
+### Added
+*   **Drift Schema v2 (`SpeciesAudioSamples`):** Added multi-clip per-species audio library storage with safe `v1 -> v2` migration, featured playable snippet selection, and automatic sync with `SpeciesProfiles.referenceAudioRelPath`.
+*   **Millisecond Spectrogram Zoom & Stepped Slider:** Lowered zoom window floor to **50 ms** with adaptive FFT/stride resolution, millisecond time-axis ticks, and `mm:ss.mmm` playhead clock.
+*   **Direct Mouse Scrubbing & Manual Call Selection:** Added YouTube/Kaleidoscope-style click/drag scrubbing, full-width overview/viewport bar, **Spacebar** Play/Pause, **Scrub / Select Call** mode toggle + **Shift+Drag** time-frequency region selection with live ms/Hz readout, and strict 2D detection-box hit-testing.
+### Changed
+*   Italicized scientific binomials across the Species Guide, Workspace sidebar, Verify Detection dialog, and Species Editor.
+*   Updated app icon and top-bar emblem to the frog icon.
+
+---
+
 ## [1.0.0] — Phase 2: Offline Desktop MVP (Windows-First)
 
 ### Added
