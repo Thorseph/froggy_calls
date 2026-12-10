@@ -354,6 +354,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ? '${(r.durationMs! / 1000.0).toStringAsFixed(1)}s'
         : '--';
     final isExpanded = _expandedRecordings.contains(r.recordingUuid);
+    final fileExists = File(r.sourceFilePath).existsSync();
     final recRepo = ref.read(recordingRepositoryProvider);
 
     return StreamBuilder<List<Detection>>(
@@ -402,6 +403,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 label: Text(r.analysisStatus),
                                 visualDensity: VisualDensity.compact,
                               ),
+                              if (!fileExists) ...[
+                                const SizedBox(width: 6),
+                                const Tooltip(
+                                  message:
+                                      'Original external audio file was moved or deleted before local persistence was enabled. Delete this entry or re-import the file.',
+                                  child: Chip(
+                                    avatar: Icon(
+                                      Icons.warning_amber_rounded,
+                                      size: 16,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                    label: Text(
+                                      'Missing File',
+                                      style: TextStyle(
+                                        color: Color(0xFF92400E),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    backgroundColor: Color(0xFFFFFBEB),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ),
+                              ],
                               if (r.isLocationSensitive) ...[
                                 const SizedBox(width: 6),
                                 const Tooltip(
@@ -471,6 +495,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             await ref
                                 .read(recordingRepositoryProvider)
                                 .deleteRecording(r.recordingUuid);
+                            await ref
+                                .read(mediaStoreProvider)
+                                .deleteManagedRecordingFileIfOwned(
+                                  r.sourceFilePath,
+                                );
                           },
                           icon: const Icon(Icons.delete_outline),
                         ),

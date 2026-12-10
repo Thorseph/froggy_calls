@@ -85,6 +85,42 @@ class MediaStore {
     return relPath;
   }
 
+  /// Copies an imported field recording into
+  /// `media/recordings/<recordingUuid>.<ext>` so the recording persists locally
+  /// inside Froggy Calls even if the user moves or deletes the original file.
+  Future<File> importLibraryRecordingFile(
+    File sourceFile, {
+    required String recordingUuid,
+  }) async {
+    final ext = _validatedExtension(
+      sourceFile.path,
+      allowed: kSupportedReferenceAudioExtensions,
+      mediaKind: 'library recording',
+    );
+    final relPath = 'recordings/${_sanitizeId(recordingUuid)}.$ext';
+    await _copyToRelativePath(sourceFile, relPath);
+    return _paths.resolveSafeMediaPath(relPath);
+  }
+
+  /// Deletes a managed recording audio file if (and only if) [filePath] lies
+  /// inside `media/recordings/`. External paths from pre-v1.1.2 imports are
+  /// left untouched on disk.
+  Future<void> deleteManagedRecordingFileIfOwned(String filePath) async {
+    try {
+      final managedRecordingsDir = p.normalize(
+        p.join(_paths.mediaDir.absolute.path, 'recordings'),
+      );
+      final targetPath = p.normalize(File(filePath).absolute.path);
+      if (!p.isWithin(managedRecordingsDir, targetPath)) return;
+      final file = File(targetPath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup; ignore missing or locked files on Windows.
+    }
+  }
+
   /// Writes raw media bytes (for example from a `.frogpack.zip` archive or a
   /// clipped audio segment) to a validated relative path inside `media/`.
   Future<File> saveMediaBytes({

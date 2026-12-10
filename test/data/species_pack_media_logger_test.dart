@@ -92,6 +92,33 @@ void main() {
       expect(names, contains('froggy_calls.sqlite'));
       expect(names, contains('media/photos/sp-001_photo.jpg'));
     });
+
+    test(
+        'persists imported library recording locally even after original file is deleted',
+        () async {
+      final externalAudio = File(p.join(tempDir.path, 'original_field.wav'));
+      await externalAudio.writeAsBytes([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0]);
+
+      final managed = await mediaStore.importLibraryRecordingFile(
+        externalAudio,
+        recordingUuid: 'rec-persist-001',
+      );
+      expect(await managed.exists(), isTrue);
+
+      // Delete original external file; managed local copy persists intact.
+      await externalAudio.delete();
+      expect(await externalAudio.exists(), isFalse);
+      expect(await managed.exists(), isTrue);
+
+      // Deleting owned managed recording removes it, while external paths are safe.
+      final unrelatedFile = File(p.join(tempDir.path, 'keep_me.wav'));
+      await unrelatedFile.writeAsBytes([1, 2, 3, 4]);
+      await mediaStore.deleteManagedRecordingFileIfOwned(unrelatedFile.path);
+      expect(await unrelatedFile.exists(), isTrue);
+
+      await mediaStore.deleteManagedRecordingFileIfOwned(managed.path);
+      expect(await managed.exists(), isFalse);
+    });
   });
 
   group('SpeciesPackService (.frogpack.zip & CSV)', () {

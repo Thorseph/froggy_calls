@@ -253,6 +253,19 @@ class _AnalysisWorkspaceScreenState
     _recomputeSpectrogramWindow();
   }
 
+  /// Pans the visible frequency band vertically when the user drags along the
+  /// y-axis inside a frequency-zoomed spectrogram.
+  void _panFreqByWindowFractionDelta(double deltaWindowFrac) {
+    final full = _fullMaxFreqHz;
+    final span = _currentFreqSpanHz;
+    final maxStart = (full - span).clamp(0.0, full);
+    if (maxStart <= 0) return;
+
+    final curStart = _freqPanFraction * maxStart;
+    final nextStart = (curStart + deltaWindowFrac * span).clamp(0.0, maxStart);
+    _setFreqPanFraction(nextStart / maxStart);
+  }
+
   void _panByFractionDelta(double deltaWindowFrac) {
     final total = _totalSec;
     final span = _currentWindowSpanSec;
@@ -831,6 +844,8 @@ class _AnalysisWorkspaceScreenState
                   anchorFreqFraction: anchorFreqFrac,
                 );
               },
+              onFreqDragPan:
+                  _freqZoomFactor > 1.0 ? _panFreqByWindowFractionDelta : null,
               onWheelPan: (delta) {
                 _panByFractionDelta(delta > 0 ? 0.15 : -0.15);
               },

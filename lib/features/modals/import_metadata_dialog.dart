@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../data/audio_engine/audio_file_inspector.dart';
@@ -102,9 +103,17 @@ class _ImportMetadataDialogState extends ConsumerState<ImportMetadataDialog> {
           ? null
           : double.tryParse(_lonController.text.trim());
 
+      final recordingUuid = const Uuid().v4();
+      final managedFile =
+          await ref.read(mediaStoreProvider).importLibraryRecordingFile(
+                widget.sourceFile,
+                recordingUuid: recordingUuid,
+              );
+
       final id = await ref.read(recordingRepositoryProvider).addRecording(
+            recordingUuid: recordingUuid,
             title: _titleController.text.trim(),
-            sourceFilePath: meta.filePath,
+            sourceFilePath: managedFile.path,
             fileName: meta.fileName,
             fileFormat: meta.fileFormat,
             fileSizeBytes: meta.fileSizeBytes,
@@ -265,7 +274,8 @@ class _ImportMetadataDialogState extends ConsumerState<ImportMetadataDialog> {
               ),
               child: Text(
                 '${meta.fileName} • ${meta.fileFormat.toUpperCase()} • '
-                '$sizeMb MB • ${meta.sampleRateHz ?? "?"} Hz • ${durSec}s',
+                '$sizeMb MB • ${meta.sampleRateHz ?? "?"} Hz • ${durSec}s\n'
+                'Copied into your local Froggy Calls library so it remains available even if the original file is moved or deleted.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

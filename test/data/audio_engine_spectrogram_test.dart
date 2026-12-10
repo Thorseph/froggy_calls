@@ -314,5 +314,49 @@ void main() {
       expect(region!.maxFreqHz, isNotNull);
       expect(region!.maxFreqHz!, greaterThan(region!.minFreqHz!));
     });
+
+    testWidgets(
+        'vertical drag on zoomed spectrogram pans frequency along y-axis without seeking',
+        (tester) async {
+      final samples = Float64List(2048);
+      for (var i = 0; i < samples.length; i++) {
+        samples[i] = 0.5 * math.sin(2 * math.pi * 2000 * (i / 16000));
+      }
+      final spec = engine.computeFromPcm(
+        samples: samples,
+        sampleRateHz: 16000,
+        startSec: 0,
+        endSec: 10,
+        windowMinFreqHz: 1000,
+        windowMaxFreqHz: 3000,
+      );
+
+      double totalFreqDelta = 0.0;
+      double? seekCalled;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 800,
+              height: 300,
+              child: AudioTimelineCanvas(
+                spectrogram: spec,
+                detections: const [],
+                speciesNamesByUuid: const {},
+                playheadSec: 1.0,
+                onSeekSec: (sec) => seekCalled = sec,
+                onFreqDragPan: (delta) => totalFreqDelta += delta,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Drag vertically downwards inside the spectrogram area (y=120 -> y=220).
+      await tester.dragFrom(const Offset(300, 120), const Offset(0, 100));
+      await tester.pump();
+      expect(totalFreqDelta, greaterThan(0.2));
+      expect(seekCalled, isNull);
+    });
   });
 }

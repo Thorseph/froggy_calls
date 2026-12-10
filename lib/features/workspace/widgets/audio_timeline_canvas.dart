@@ -179,6 +179,7 @@ class AudioTimelineCanvas extends StatefulWidget {
     this.onRegionSelected,
     this.onWheelZoom,
     this.onFreqWheelZoom,
+    this.onFreqDragPan,
     this.onWheelPan,
   });
 
@@ -194,6 +195,7 @@ class AudioTimelineCanvas extends StatefulWidget {
   final void Function(double deltaY, double anchorFraction)? onWheelZoom;
   final void Function(double deltaY, double anchorFreqFraction)?
       onFreqWheelZoom;
+  final ValueChanged<double>? onFreqDragPan;
   final ValueChanged<double>? onWheelPan;
 
   @override
@@ -206,6 +208,9 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
   Offset? _selectionCurrent;
   bool _isDraggingSelection = false;
   bool _isScrubbing = false;
+  bool _isPanningFreq = false;
+  bool _canPanFreqOnThisDrag = false;
+  String? _lockedDragAxis; // 'x' for time scrub, 'y' for spectrogram freq pan
 
   bool get _shiftHeld => HardwareKeyboard.instance.isShiftPressed;
 
@@ -263,7 +268,9 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
           child: MouseRegion(
             cursor: _shouldSelectOnDrag
                 ? SystemMouseCursors.precise
-                : SystemMouseCursors.click,
+                : (_isPanningFreq
+                    ? SystemMouseCursors.grabbing
+                    : SystemMouseCursors.click),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) {
@@ -297,15 +304,46 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
                   setState(() {
                     _isDraggingSelection = true;
                     _isScrubbing = false;
+                    _isPanningFreq = false;
+                    _canPanFreqOnThisDrag = false;
+                    _lockedDragAxis = null;
                     _selectionStart = origin;
                     _selectionCurrent = pos;
                   });
                 } else {
-                  setState(() {
-                    _isScrubbing = true;
-                    _isDraggingSelection = false;
-                  });
-                  widget.onSeekSec?.call(_xToSec(pos.dx, width));
+                  final startedInSpec = metrics.specRect.contains(origin) &&
+                      widget.onFreqDragPan != null;
+                  final dx = (pos.dx - origin.dx).abs();
+                  final dy = (pos.dy - origin.dy).abs();
+                  final onFreqAxisStrip = origin.dx <= 58.0;
+                  final startAsFreqPan =
+                      startedInSpec && (onFreqAxisStrip || dy > dx);
+
+                  if (startAsFreqPan) {
+                    setState(() {
+                      _isPanningFreq = true;
+                      _isScrubbing = false;
+                      _isDraggingSelection = false;
+                      _canPanFreqOnThisDrag = true;
+                      _lockedDragAxis = 'y';
+                    });
+                    final deltaFrac =
+                        (pos.dy - origin.dy) / metrics.specRect.height;
+                    if (deltaFrac.abs() > 0.0005) {
+                      widget.onFreqDragPan?.call(deltaFrac);
+                    }
+                  } else {
+                    setState(() {
+                      _isScrubbing = true;
+                      _isPanningFreq = false;
+                      _isDraggingSelection = false;
+                      _canPanFreqOnThisDrag = startedInSpec;
+                      _lockedDragAxis = (dx > 4 || dy > 4) ? 'x' : null;
+                    });
+                    if (!startedInSpec || dx >= dy) {
+                      widget.onSeekSec?.call(_xToSec(pos.dx, width));
+                    }
+                  }
                 }
               },
               onPanUpdate: (details) {
@@ -315,7 +353,33 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
                 );
                 if (_isDraggingSelection) {
                   setState(() => _selectionCurrent = pos);
+                } else if (_isPanningFreq) {
+                  final deltaFrac = details.delta.dy / metrics.specRect.height;
+                  if (deltaFrac.abs() > 0.0001) {
+                    widget.onFreqDragPan?.call(deltaFrac);
+                  }
                 } else if (_isScrubbing) {
+                  if (_lockedDragAxis == null &&
+                      _canPanFreqOnThisDrag &&
+                      _panDownOrigin != null) {
+                    final totalDx = (pos.dx - _panDownOrigin!.dx).abs();
+                    final totalDy = (pos.dy - _panDownOrigin!.dy).abs();
+                    if (totalDy > totalDx && totalDy >= 4.0) {
+                      setState(() {
+                        _isPanningFreq = true;
+                        _isScrubbing = false;
+                        _lockedDragAxis = 'y';
+                      });
+                      final deltaFrac =
+                          details.delta.dy / metrics.specRect.height;
+                      if (deltaFrac.abs() > 0.0001) {
+                        widget.onFreqDragPan?.call(deltaFrac);
+                      }
+                      return;
+                    } else if (totalDx >= 4.0) {
+                      _lockedDragAxis = 'x';
+                    }
+                  }
                   widget.onSeekSec?.call(_xToSec(pos.dx, width));
                 }
               },
@@ -360,6 +424,9 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
                   _panDownOrigin = null;
                   _isDraggingSelection = false;
                   _isScrubbing = false;
+                  _isPanningFreq = false;
+                  _canPanFreqOnThisDrag = false;
+                  _lockedDragAxis = null;
                   _selectionStart = null;
                   _selectionCurrent = null;
                 });
@@ -369,6 +436,9 @@ class _AudioTimelineCanvasState extends State<AudioTimelineCanvas> {
                   _panDownOrigin = null;
                   _isDraggingSelection = false;
                   _isScrubbing = false;
+                  _isPanningFreq = false;
+                  _canPanFreqOnThisDrag = false;
+                  _lockedDragAxis = null;
                   _selectionStart = null;
                   _selectionCurrent = null;
                 });
