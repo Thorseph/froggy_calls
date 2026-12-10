@@ -191,7 +191,7 @@ class DesktopShellScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               const Text(
-                'v1.1.1',
+                'v1.1.2',
                 style: TextStyle(fontSize: 12, color: Color(0xFFBBF7D0)),
               ),
             ],
