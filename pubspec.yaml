@@ -1,7 +1,7 @@
 name: froggy_calls
 description: Offline-first Windows desktop application for amphibian bioacoustics analysis and species cataloging.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
